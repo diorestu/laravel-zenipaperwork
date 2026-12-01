@@ -14,6 +14,8 @@
         'sent' => 'bg-brand-50 text-brand-700 border-brand-200',
         'applied' => 'bg-brand-50 text-brand-700 border-brand-200',
         'converted' => 'bg-success-50 text-success-700 border-success-200',
+        'completed' => 'bg-success-50 text-success-700 border-success-200',
+        'cancelled' => 'bg-gray-100 text-gray-500 border-gray-200',
     ][$status] ?? 'bg-gray-50 text-gray-700 border-gray-200';
 @endphp
 @php
@@ -31,6 +33,8 @@
         'sent' => 'Terkirim',
         'applied' => 'Diterapkan',
         'converted' => 'Dikonversi',
+        'completed' => 'Selesai',
+        'cancelled' => 'Dibatalkan',
         'active' => 'Aktif',
         'inactive' => 'Nonaktif',
     ];

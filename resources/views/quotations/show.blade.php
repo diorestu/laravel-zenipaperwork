@@ -3,6 +3,9 @@
 @section('content')
 <div class="mb-4 flex flex-wrap gap-2">
     <a href="{{ route('quotations.pdf', $quotation) }}" class="rounded-md border border-gray-300 px-3 py-2 text-sm">Unduh PDF</a>
+    @if (in_array($quotation->status, ['sent', 'approved', 'converted'], true))
+        <a href="{{ route('mous.index', ['modal' => 'create', 'quotation_id' => $quotation->id]) }}" class="rounded-md bg-brand-500 px-3 py-2 text-sm font-medium text-white hover:bg-brand-600">Buat MoU</a>
+    @endif
     <form method="POST" action="{{ route('quotations.status', $quotation) }}">@csrf @method('PATCH')<input type="hidden" name="status" value="approved"><button class="rounded-md border border-gray-300 px-3 py-2 text-sm">Setujui</button></form>
     <form method="POST" action="{{ route('quotations.status', $quotation) }}">@csrf @method('PATCH')<input type="hidden" name="status" value="rejected"><button class="rounded-md border border-gray-300 px-3 py-2 text-sm">Tolak</button></form>
 </div>

@@ -76,4 +76,9 @@ class Quotation extends Model
     {
         return $this->hasMany(QuotationPaymentTerm::class)->orderBy('term_number');
     }
+
+    public function mous(): HasMany
+    {
+        return $this->hasMany(Mou::class);
+    }
 }

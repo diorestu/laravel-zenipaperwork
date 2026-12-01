@@ -25,4 +25,9 @@ class Client extends Model
     {
         return $this->hasMany(Quotation::class);
     }
+
+    public function mous(): HasMany
+    {
+        return $this->hasMany(Mou::class);
+    }
 }

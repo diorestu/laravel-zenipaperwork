@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\BankAccount;
 use App\Models\BillingSubmission;
 use App\Models\Invoice;
+use App\Models\Mou;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\CreditNote;
@@ -34,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Product::class, CompanyOwnedPolicy::class);
         Gate::policy(Invoice::class, CompanyOwnedPolicy::class);
         Gate::policy(Quotation::class, CompanyOwnedPolicy::class);
+        Gate::policy(Mou::class, CompanyOwnedPolicy::class);
         Gate::policy(CreditNote::class, CompanyOwnedPolicy::class);
 
         Invoice::created(function (Invoice $invoice) {

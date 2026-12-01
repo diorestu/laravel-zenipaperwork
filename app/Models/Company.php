@@ -185,6 +185,11 @@ class Company extends Model
         return $this->hasMany(Quotation::class);
     }
 
+    public function mous(): HasMany
+    {
+        return $this->hasMany(Mou::class);
+    }
+
     public function generateNextInvoiceNumber(?\Carbon\Carbon $date = null, bool $increment = false): string
     {
         $date = $date ?? now();

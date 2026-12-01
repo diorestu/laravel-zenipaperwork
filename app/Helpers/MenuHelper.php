@@ -32,6 +32,7 @@ class MenuHelper
                 'icon' => 'forms',
                 'subItems' => [
                     ['name' => 'Penawaran', 'path' => '/quotations', 'pro' => false],
+                    ['name' => 'MoU / Perjanjian', 'path' => '/mous', 'pro' => false],
                     ['name' => 'Invoice', 'path' => '/invoices', 'pro' => false],
                 ],
             ],

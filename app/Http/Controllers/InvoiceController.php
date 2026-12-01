@@ -8,15 +8,17 @@ use App\Models\BankAccount;
 use App\Models\Invoice;
 use App\Models\Product;
 use App\Services\InvoiceService;
+use App\Services\MouService;
 use App\Support\ActivityNotifier;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class InvoiceController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MouService $mouService)
     {
         $companyId = auth()->user()->company_id;
+        $mouService->generateDueInvoices($companyId);
 
         if ($request->boolean('datatable')) {
             return $this->datatable($request, $companyId);
@@ -105,7 +107,7 @@ class InvoiceController extends Controller
         $this->authorize('view', $invoice);
 
         return view('invoices.show', [
-            'invoice' => $invoice->load(['company', 'client', 'items', 'payments', 'paymentTerms', 'creditNotes', 'expenses']),
+            'invoice' => $invoice->load(['company', 'client', 'mou', 'items', 'payments', 'paymentTerms', 'creditNotes', 'expenses']),
         ]);
     }
 

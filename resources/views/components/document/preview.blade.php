@@ -14,6 +14,18 @@
             — Nominal DP: <span class="font-bold"><x-money :amount="$document->parentInvoice->total" /></span>
         </div>
     @endif
+    @if (!$isQuotation && $document->mou)
+        <div class="mb-4 rounded-lg border border-brand-200 bg-brand-50/70 p-3 text-xs text-brand-800 dark:border-brand-800/40 dark:bg-brand-950/30 dark:text-brand-300">
+            <span class="font-bold">📄 Tagihan Periode MoU:</span>
+            <a href="{{ route('mous.show', $document->mou) }}" class="font-semibold underline hover:text-brand-900 dark:hover:text-brand-200">{{ $document->mou->number }}</a>
+            @if ($document->mou_period_number)
+                — Periode {{ $document->mou_period_number }}
+                @if ($document->mou_period_start && $document->mou_period_end)
+                    ({{ $document->mou_period_start->format('d M Y') }} – {{ $document->mou_period_end->format('d M Y') }})
+                @endif
+            @endif
+        </div>
+    @endif
     <!-- Top Header: Logo & Company Info vs Doc Title & Metadata -->
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-gray-100 pb-5 dark:border-gray-800">
         <!-- Company Logo & Details -->

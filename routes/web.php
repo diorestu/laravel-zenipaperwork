@@ -10,6 +10,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceExpenseController;
 use App\Http\Controllers\InvoicePaymentController;
 use App\Http\Controllers\MobileWorkspaceController;
+use App\Http\Controllers\MouController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PakasirWebhookController;
 use App\Http\Controllers\ProductController;
@@ -83,6 +84,12 @@ Route::middleware('auth')->group(function () {
         Route::patch('/quotations/{quotation}/status', [QuotationController::class, 'status'])->name('quotations.status');
         Route::post('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
         Route::get('/quotations/{quotation}/pdf', [QuotationController::class, 'pdf'])->name('quotations.pdf');
+
+        Route::post('/mous/bulk-delete', [MouController::class, 'bulkDestroy'])->name('mous.bulk-delete');
+        Route::resource('mous', MouController::class);
+        Route::patch('/mous/{mou}/status', [MouController::class, 'status'])->name('mous.status');
+        Route::post('/mous/{mou}/generate-invoice', [MouController::class, 'generateInvoice'])->name('mous.generate-invoice');
+        Route::get('/mous/{mou}/pdf', [MouController::class, 'pdf'])->name('mous.pdf');
 
         Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar');
         Route::post('/calendar/sync', [CalendarController::class, 'sync'])->name('calendar.sync');

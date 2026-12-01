@@ -18,7 +18,7 @@ class Invoice extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'client_id', 'quotation_id', 'number', 'public_token',
+        'company_id', 'client_id', 'quotation_id', 'mou_id', 'mou_period_number', 'mou_period_start', 'mou_period_end', 'number', 'public_token',
         'issue_date', 'due_date', 'sent_at', 'last_reminder_at', 'status', 'invoice_type',
         'subtotal', 'tax_rate', 'tax_total', 'pph_rate', 'pph_amount', 'custom_taxes',
         'discount_type', 'discount_rate', 'discount_amount',
@@ -33,6 +33,8 @@ class Invoice extends Model
         return [
             'issue_date' => 'date',
             'due_date' => 'date',
+            'mou_period_start' => 'date',
+            'mou_period_end' => 'date',
             'sent_at' => 'datetime',
             'last_reminder_at' => 'datetime',
             'subtotal' => 'decimal:2',
@@ -118,6 +120,11 @@ class Invoice extends Model
     public function quotation(): BelongsTo
     {
         return $this->belongsTo(Quotation::class);
+    }
+
+    public function mou(): BelongsTo
+    {
+        return $this->belongsTo(Mou::class);
     }
 
     public function items(): HasMany

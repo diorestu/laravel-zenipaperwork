@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
+use App\Services\MouService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
 
 class CalendarController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MouService $mouService)
     {
         $companyId = auth()->user()->company_id;
+        $mouService->generateDueInvoices($companyId);
 
         // Parse month and year from request, or default to current month and year
         $month = $request->integer('month', (int) now()->format('m'));

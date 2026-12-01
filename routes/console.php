@@ -38,3 +38,4 @@ Artisan::command('paperwork:invoice-reminders', function () {
 })->purpose('Generate Paperwork invoice due & overdue reminders');
 
 Schedule::command('paperwork:invoice-reminders')->dailyAt('08:00');
+Schedule::command('mous:generate-invoices')->dailyAt('00:05');
