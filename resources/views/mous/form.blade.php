@@ -43,7 +43,21 @@
     $defaultEnd = optional($mou?->end_date)->format('Y-m-d') ?? now()->addYear()->subDay()->toDateString();
     $defaultContract = (float) old('contract_value', $mou?->contract_value ?? $prefillQuotation?->total ?? 0);
     $defaultCycle = old('billing_cycle', $mou?->billing_cycle ?? 'monthly');
+    $defaultDueDays = (int) old('payment_due_days', $mou?->payment_due_days ?? 7);
     $defaultBillingAmount = (float) old('billing_amount', $mou?->billing_amount ?? ($defaultContract > 0 ? round($defaultContract / 12, 2) : 0));
+
+    $rawSchedules = old('payment_schedules', $mou ? app(\App\Services\MouService::class)->computePeriods($mou)->map(fn ($p) => [
+        'label' => $p['label'] ?? ('Periode '.$p['period_number']),
+        'issue_date' => $p['issue_date']->format('Y-m-d'),
+        'due_date' => $p['due_date']->format('Y-m-d'),
+        'amount' => (float) $p['amount'],
+    ])->values()->all() : []);
+    $schedulesJson = array_values(array_map(fn ($s, $idx) => [
+        'label' => $s['label'] ?? ('Periode '.($idx + 1)),
+        'issue_date' => $s['issue_date'] ?? $defaultStart,
+        'due_date' => $s['due_date'] ?? $defaultStart,
+        'amount' => (float) ($s['amount'] ?? 0),
+    ], $rawSchedules, array_keys($rawSchedules)));
 @endphp
 
 <form
@@ -66,10 +80,35 @@
         secondBusinessField: @js((string) old('second_party_business_field', $mou?->second_party_business_field ?? 'Jasa / Perdagangan Umum')),
         contractValue: {{ $defaultContract }},
         billingCycle: @js($defaultCycle),
+        paymentDueDays: {{ $defaultDueDays }},
         billingAmount: {{ $defaultBillingAmount }},
         startDate: @js($defaultStart),
         endDate: @js($defaultEnd),
+        paymentCount: {{ max(1, count($schedulesJson) ?: 12) }},
+        schedules: @js($schedulesJson),
         scopeItems: @js(array_values($initialScope)),
+        init() {
+            if (this.schedules.length === 0) {
+                this.generateSchedulesFromCycle();
+            } else {
+                this.paymentCount = this.schedules.length;
+                this.syncBillingAmount();
+            }
+        },
+        addDaysStr(dateStr, days) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr + 'T00:00:00');
+            d.setDate(d.getDate() + (parseInt(days, 10) || 0));
+            return d.toISOString().slice(0, 10);
+        },
+        addMonthsStr(dateStr, months) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr + 'T00:00:00');
+            const origDay = d.getDate();
+            d.setMonth(d.getMonth() + months);
+            if (d.getDate() !== origDay) d.setDate(0);
+            return d.toISOString().slice(0, 10);
+        },
         onSelectQuotation(qid) {
             this.selectedQuotationId = qid;
             const q = this.quotations.find(item => item.id === String(qid));
@@ -84,7 +123,7 @@
             if (q.scope_items && q.scope_items.length > 0) {
                 this.scopeItems = [...q.scope_items];
             }
-            this.recalculateBillingAmount();
+            this.splitEvenly();
         },
         onSelectClient(cid) {
             this.selectedClientId = cid;
@@ -99,8 +138,9 @@
             if (!this.startDate || !this.endDate) return 1;
             const start = new Date(this.startDate + 'T00:00:00');
             const end = new Date(this.endDate + 'T00:00:00');
-            if (end < start) return 0;
+            if (end < start) return 1;
             if (this.billingCycle === 'one_time') return 1;
+            if (this.billingCycle === 'custom') return Math.max(1, parseInt(this.paymentCount, 10) || 1);
             const step = this.billingCycle === 'quarterly' ? 3 : (this.billingCycle === 'yearly' ? 12 : 1);
             let count = 0;
             let idx = 0;
@@ -114,10 +154,90 @@
             }
             return Math.max(count, 1);
         },
-        recalculateBillingAmount() {
-            const periods = this.estimatedPeriodsCount;
-            if (periods > 0 && this.contractValue > 0) {
-                this.billingAmount = Math.round((this.contractValue / periods) * 100) / 100;
+        generateSchedulesFromCycle() {
+            const count = this.estimatedPeriodsCount;
+            this.paymentCount = count;
+            this.buildSchedulesByCount(count);
+        },
+        buildSchedulesByCount(count) {
+            const n = Math.max(1, Math.min(240, parseInt(count, 10) || 1));
+            const step = this.billingCycle === 'quarterly' ? 3 : (this.billingCycle === 'yearly' ? 12 : 1);
+            const total = Number(this.contractValue) || 0;
+            const base = n > 0 ? Math.floor((total / n) * 100) / 100 : 0;
+            const dueDays = parseInt(this.paymentDueDays, 10) || 0;
+
+            const rows = [];
+            let accumulated = 0;
+            for (let i = 0; i < n; i++) {
+                const issue = this.billingCycle === 'custom' && n > 1 && this.startDate && this.endDate
+                    ? this.interpolateDate(this.startDate, this.endDate, i, n)
+                    : this.addMonthsStr(this.startDate, i * step);
+                const due = this.addDaysStr(issue, dueDays);
+                const amt = i === n - 1 ? Math.max(0, Math.round((total - accumulated) * 100) / 100) : base;
+                accumulated += amt;
+                rows.push({
+                    label: 'Periode ' + (i + 1),
+                    issue_date: issue,
+                    due_date: due,
+                    amount: amt,
+                });
+            }
+            this.schedules = rows;
+            this.syncBillingAmount();
+        },
+        interpolateDate(startStr, endStr, idx, totalCount) {
+            const start = new Date(startStr + 'T00:00:00').getTime();
+            const end = new Date(endStr + 'T00:00:00').getTime();
+            if (end <= start || totalCount <= 1) return startStr;
+            const span = end - start;
+            const t = start + Math.round((span * idx) / totalCount);
+            return new Date(t).toISOString().slice(0, 10);
+        },
+        splitEvenly() {
+            const n = this.schedules.length;
+            if (n === 0) return;
+            const total = Number(this.contractValue) || 0;
+            const base = Math.floor((total / n) * 100) / 100;
+            let accumulated = 0;
+            this.schedules.forEach((row, idx) => {
+                if (idx === n - 1) {
+                    row.amount = Math.max(0, Math.round((total - accumulated) * 100) / 100);
+                } else {
+                    row.amount = base;
+                    accumulated += base;
+                }
+            });
+            this.syncBillingAmount();
+        },
+        addScheduleRow() {
+            const nextIdx = this.schedules.length + 1;
+            const last = this.schedules[this.schedules.length - 1];
+            const nextIssue = last?.issue_date ? this.addMonthsStr(last.issue_date, 1) : this.startDate;
+            const nextDue = this.addDaysStr(nextIssue, this.paymentDueDays);
+            this.schedules.push({
+                label: 'Periode ' + nextIdx,
+                issue_date: nextIssue,
+                due_date: nextDue,
+                amount: 0,
+            });
+            this.paymentCount = this.schedules.length;
+            this.billingCycle = 'custom';
+            this.syncBillingAmount();
+        },
+        removeScheduleRow(idx) {
+            if (this.schedules.length > 1) {
+                this.schedules.splice(idx, 1);
+                this.paymentCount = this.schedules.length;
+                this.billingCycle = 'custom';
+                this.syncBillingAmount();
+            }
+        },
+        get totalScheduleAmount() {
+            return this.schedules.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+        },
+        syncBillingAmount() {
+            if (this.schedules.length > 0) {
+                this.billingAmount = Math.round((this.totalScheduleAmount / this.schedules.length) * 100) / 100;
             }
         },
         addScope() {
@@ -276,51 +396,60 @@
         </div>
     </div>
 
-    <!-- 4. Nilai Kontrak, Jangka Waktu & Jadwal Invoice -->
+    <!-- 4. Nilai Kontrak, Jangka Waktu & Jadwal Invoice Custom -->
     <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/40 space-y-4">
-        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white/90">4. Jangka Waktu, Nilai Kontrak & Jadwal Invoice Otomatis</h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Saat MoU disetujui, invoice akan terbit sesuai periode dan nominal di bawah ini.</p>
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white/90">4. Jangka Waktu, Nilai Kontrak & Pengaturan Invoice</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Atur jumlah periode pembayaran, nominal masing-masing invoice, dan tanggal terbit / expired (jatuh tempo) per invoice.</p>
             </div>
             <span class="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-                Estimasi: <span class="mx-1" x-text="estimatedPeriodsCount"></span> periode • Rp <span class="ml-1" x-text="fmtMoney(billingAmount)"></span>/periode
+                <span x-text="schedules.length"></span>&nbsp;periode • Total: Rp&nbsp;<span x-text="fmtMoney(totalScheduleAmount)"></span>
             </span>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <input type="hidden" name="billing_amount" :value="billingAmount">
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Periode Mulai <span class="text-error-500">*</span></label>
-                <input type="date" name="start_date" x-model="startDate" @change="recalculateBillingAmount()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <input type="date" name="start_date" x-model="startDate" @change="generateSchedulesFromCycle()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Periode Selesai <span class="text-error-500">*</span></label>
-                <input type="date" name="end_date" x-model="endDate" @change="recalculateBillingAmount()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <input type="date" name="end_date" x-model="endDate" @change="generateSchedulesFromCycle()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Siklus Terbit Invoice <span class="text-error-500">*</span></label>
-                <select name="billing_cycle" x-model="billingCycle" @change="recalculateBillingAmount()" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Siklus Pembayaran <span class="text-error-500">*</span></label>
+                <select name="billing_cycle" x-model="billingCycle" @change="generateSchedulesFromCycle()" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                     <option value="monthly">Bulanan</option>
                     <option value="quarterly">Triwulanan (Per 3 Bulan)</option>
                     <option value="yearly">Tahunan</option>
                     <option value="one_time">Sekaligus (1x Kontrak)</option>
+                    <option value="custom">Custom Periode</option>
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Jatuh Tempo (Hari)</label>
-                <input type="number" name="payment_due_days" min="0" max="365" value="{{ old('payment_due_days', $mou?->payment_due_days ?? 7) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Berapa Kali Pembayaran</label>
+                <div class="flex gap-1.5">
+                    <input type="number" min="1" max="240" x-model.number="paymentCount" @change="billingCycle = 'custom'; buildSchedulesByCount(paymentCount)" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <button type="button" @click="billingCycle = 'custom'; buildSchedulesByCount(paymentCount)" class="shrink-0 rounded-md border border-gray-300 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300" title="Buat jadwal sesuai jumlah periode">Set</button>
+                </div>
             </div>
-            <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Total Nilai Kontrak (Rp) <span class="text-error-500">*</span></label>
-                <input type="number" step="0.01" min="0" name="contract_value" x-model.number="contractValue" @input="recalculateBillingAmount()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-            </div>
-            <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Nominal Invoice per Periode (Rp) <span class="text-error-500">*</span></label>
-                <input type="number" step="0.01" min="0" name="billing_amount" x-model.number="billingAmount" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Default Expired (Hari)</label>
+                <input type="number" name="payment_due_days" min="0" max="365" x-model.number="paymentDueDays" @change="generateSchedulesFromCycle()" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
             </div>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 items-center">
+        <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Total Nilai Kontrak (Rp) <span class="text-error-500">*</span></label>
+                <div class="flex gap-2">
+                    <input type="number" step="0.01" min="0" name="contract_value" x-model.number="contractValue" @input="splitEvenly()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <button type="button" @click="splitEvenly()" class="shrink-0 rounded-md border border-gray-300 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Bagi Rata</button>
+                </div>
+            </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Rekening Pembayaran (Pasal 5 & Invoice)</label>
                 <select name="bank_account_id" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
@@ -332,12 +461,66 @@
                     @endforeach
                 </select>
             </div>
-            <label class="flex items-center gap-2.5 pt-4 cursor-pointer">
-                <input type="hidden" name="auto_generate_invoice" value="0">
-                <input type="checkbox" name="auto_generate_invoice" value="1" @checked((bool) old('auto_generate_invoice', $mou?->auto_generate_invoice ?? true)) class="size-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500">
-                <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Otomatis terbitkan invoice saat periode yang disetujui tiba</span>
-            </label>
         </div>
+
+        <!-- Custom Invoice Schedule Table -->
+        <div class="rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-50 px-3 py-2.5 dark:bg-white/[0.03] border-b border-gray-200 dark:border-gray-800">
+                <span class="text-xs font-semibold text-gray-700 dark:text-gray-300">Rincian Jadwal, Nominal & Tanggal Expired Tiap Invoice</span>
+                <button type="button" @click="addScheduleRow()" class="rounded-md border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100">+ Tambah Periode</button>
+            </div>
+            <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                <table class="min-w-full text-left text-xs">
+                    <thead class="bg-gray-50/70 text-gray-500 dark:bg-gray-900 dark:text-gray-400 border-b border-gray-200 dark:border-gray-800">
+                        <tr>
+                            <th class="px-3 py-2 font-semibold w-10">#</th>
+                            <th class="px-3 py-2 font-semibold">Nama / Termin</th>
+                            <th class="px-3 py-2 font-semibold w-40">Tanggal Terbit</th>
+                            <th class="px-3 py-2 font-semibold w-40">Tanggal Expired</th>
+                            <th class="px-3 py-2 font-semibold w-44">Nominal Invoice (Rp)</th>
+                            <th class="px-3 py-2 font-semibold w-10"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                        <template x-for="(row, idx) in schedules" :key="idx">
+                            <tr>
+                                <td class="px-3 py-2 font-semibold text-gray-500" x-text="idx + 1"></td>
+                                <td class="px-3 py-2">
+                                    <input type="text" :name="'payment_schedules[' + idx + '][label]'" x-model="row.label" placeholder="Periode / Termin" class="w-full rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input type="date" :name="'payment_schedules[' + idx + '][issue_date]'" x-model="row.issue_date" required class="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input type="date" :name="'payment_schedules[' + idx + '][due_date]'" x-model="row.due_date" required class="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input type="number" step="0.01" min="0" :name="'payment_schedules[' + idx + '][amount]'" x-model.number="row.amount" @input="syncBillingAmount()" required class="w-full rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-right font-medium dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                </td>
+                                <td class="px-3 py-2 text-center">
+                                    <button type="button" @click="removeScheduleRow(idx)" x-show="schedules.length > 1" class="text-gray-400 hover:text-error-600" title="Hapus periode">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-50/70 px-3 py-2 text-xs border-t border-gray-200 dark:border-gray-800 dark:bg-white/[0.02]">
+                <span class="text-gray-500">
+                    Selisih terhadap Nilai Kontrak:
+                    <strong :class="Math.abs(totalScheduleAmount - contractValue) < 1 ? 'text-emerald-600' : 'text-amber-600'" x-text="'Rp ' + fmtMoney(totalScheduleAmount - contractValue)"></strong>
+                </span>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="hidden" name="auto_generate_invoice" value="0">
+                    <input type="checkbox" name="auto_generate_invoice" value="1" @checked((bool) old('auto_generate_invoice', $mou?->auto_generate_invoice ?? true)) class="size-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                    <span class="font-medium text-gray-700 dark:text-gray-300">Otomatis terbitkan invoice saat periode tiba</span>
+                </label>
+            </div>
+        </div>
+        @error('payment_schedules')<span class="block text-xs text-error-600">{{ $message }}</span>@enderror
+        @error('payment_schedules.*')<span class="block text-xs text-error-600">{{ $message }}</span>@enderror
     </div>
 
     <!-- 5. Ruang Lingkup Pekerjaan (Pasal 2) -->

@@ -26,7 +26,7 @@ class MouController extends Controller
 
         $editMou = null;
         if ($request->filled('edit')) {
-            $editMou = Mou::forCompany($companyId)->with(['client', 'quotation', 'bankAccount'])->find($request->input('edit'));
+            $editMou = Mou::forCompany($companyId)->with(['client', 'quotation', 'bankAccount', 'paymentSchedules'])->find($request->input('edit'));
         }
 
         $prefillQuotation = null;
@@ -87,7 +87,7 @@ class MouController extends Controller
     public function show(Mou $mou, MouService $service)
     {
         $this->authorize('view', $mou);
-        $mou->load(['company', 'client', 'quotation', 'bankAccount', 'invoices']);
+        $mou->load(['company', 'client', 'quotation', 'bankAccount', 'paymentSchedules', 'invoices']);
         $periods = $service->computePeriods($mou);
 
         return view('mous.show', compact('mou', 'periods'));
@@ -230,7 +230,7 @@ class MouController extends Controller
                 $totalPeriods = $mouService->computePeriods($mou)->count();
 
                 return [
-                    'checkbox' => '<input type="checkbox" name="ids[]" value="'.$mou->id.'" class="dt-checkbox size-4 cursor-pointer rounded border-gray-300 bg-gray-50 text-brand-600 shadow-theme-xs transition-colors focus:ring-2 focus:ring-brand-500/20 focus:ring-offset-0 dark:border-gray-700 dark:bg-gray-900">',
+                    'checkbox' => '<input type="checkbox" form="mous-bulk-delete-form" name="ids[]" value="'.$mou->id.'" class="dt-checkbox size-4 cursor-pointer rounded border-gray-300 bg-gray-50 text-brand-600 shadow-theme-xs transition-colors focus:ring-2 focus:ring-brand-500/20 focus:ring-offset-0 dark:border-gray-700 dark:bg-gray-900">',
                     'number' => '<div><a href="'.route('mous.show', $mou).'" class="font-medium text-brand-600 hover:text-brand-700">'.e($mou->number).'</a><p class="text-xs text-gray-500 truncate max-w-xs">'.e($mou->title).'</p></div>',
                     'client' => '<div><p class="font-medium text-gray-900 dark:text-white/90">'.e($mou->client->name).'</p>'.($mou->client->company_name ? '<p class="text-xs text-gray-500">'.e($mou->client->company_name).'</p>' : '').($mou->quotation ? '<p class="text-[11px] text-brand-600">Quo: '.e($mou->quotation->number).'</p>' : '').'</div>',
                     'period' => '<div><p class="text-xs font-medium text-gray-900 dark:text-white/90">'.$mou->start_date->format('d M Y').' – '.$mou->end_date->format('d M Y').'</p><p class="text-[11px] text-gray-500">'.$mou->billingCycleLabel().' ('.$mou->invoices_count.'/'.$totalPeriods.' invoice)</p></div>',

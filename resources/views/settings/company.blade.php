@@ -61,6 +61,120 @@
                 </span>
             </label>
 
+            <!-- Section Custom PDF Header & Footer Image -->
+            <div class="mt-6 border-t border-gray-200 pt-6 dark:border-gray-800 space-y-5">
+                <div>
+                    <h2 class="text-base font-semibold text-gray-900 dark:text-white/90">Header & Footer PDF Custom (Opsional)</h2>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        Unggah gambar kop surat (Header) dan Footer khusus untuk dokumen PDF (MoU, Penawaran, dan Invoice). Jika kosong, sistem tetap memakai kop surat bawaan.
+                    </p>
+                </div>
+
+                <!-- Custom Header Image -->
+                <div
+                    x-data="{
+                        preview: @js($company?->pdf_header_path ? asset('storage/'.$company->pdf_header_path) : null),
+                        fileName: '',
+                        dimText: '',
+                        dimValid: true,
+                        reqW: {{ \App\Models\Company::PDF_HEADER_WIDTH }},
+                        reqH: {{ \App\Models\Company::PDF_HEADER_HEIGHT }},
+                        choose(event) {
+                            const [file] = event.target.files || [];
+                            if (!file) return;
+                            this.fileName = file.name;
+                            const url = URL.createObjectURL(file);
+                            this.preview = url;
+                            const img = new Image();
+                            img.onload = () => {
+                                this.dimText = img.naturalWidth + ' × ' + img.naturalHeight + ' px';
+                                this.dimValid = (img.naturalWidth === this.reqW && img.naturalHeight === this.reqH);
+                            };
+                            img.src = url;
+                        }
+                    }"
+                    class="grid gap-2 sm:grid-cols-[30%_1fr] sm:items-start"
+                >
+                    <div class="pt-1">
+                        <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Header PDF (Kop Surat)</span>
+                        <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">
+                            Resolusi wajib: <strong>{{ \App\Models\Company::PDF_HEADER_WIDTH }} × {{ \App\Models\Company::PDF_HEADER_HEIGHT }} px</strong> (PNG/JPG, maks. 2 MB)
+                        </span>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block cursor-pointer rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3 transition hover:border-brand-300 hover:bg-brand-50/50 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-brand-500/50">
+                            <template x-if="preview">
+                                <img :src="preview" alt="Pratinjau Header PDF" class="mb-2 w-full max-h-24 rounded border border-gray-200 bg-white object-contain dark:border-gray-700">
+                            </template>
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="truncate text-xs font-medium text-gray-700 dark:text-gray-300" x-text="fileName || 'Pilih gambar Header ({{ \App\Models\Company::PDF_HEADER_WIDTH }} × {{ \App\Models\Company::PDF_HEADER_HEIGHT }} px)'"></span>
+                                <span x-show="dimText" class="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold" :class="dimValid ? 'bg-emerald-50 text-emerald-700' : 'bg-error-50 text-error-700'" x-text="dimText + (dimValid ? ' ✓' : ' (Harus {{ \App\Models\Company::PDF_HEADER_WIDTH }}×{{ \App\Models\Company::PDF_HEADER_HEIGHT }})')"></span>
+                            </div>
+                            <input name="pdf_header" type="file" accept="image/png,image/jpeg" class="sr-only" @change="choose">
+                        </label>
+                        @if ($company?->pdf_header_path)
+                            <label class="inline-flex items-center gap-2 text-xs text-error-600 cursor-pointer">
+                                <input type="checkbox" name="remove_pdf_header" value="1" class="rounded border-gray-300 text-error-600 focus:ring-error-500">
+                                <span>Hapus Header custom (kembali ke kop surat bawaan)</span>
+                            </label>
+                        @endif
+                        @error('pdf_header')<span class="block text-xs text-error-600">{{ $message }}</span>@enderror
+                    </div>
+                </div>
+
+                <!-- Custom Footer Image -->
+                <div
+                    x-data="{
+                        preview: @js($company?->pdf_footer_path ? asset('storage/'.$company->pdf_footer_path) : null),
+                        fileName: '',
+                        dimText: '',
+                        dimValid: true,
+                        reqW: {{ \App\Models\Company::PDF_FOOTER_WIDTH }},
+                        reqH: {{ \App\Models\Company::PDF_FOOTER_HEIGHT }},
+                        choose(event) {
+                            const [file] = event.target.files || [];
+                            if (!file) return;
+                            this.fileName = file.name;
+                            const url = URL.createObjectURL(file);
+                            this.preview = url;
+                            const img = new Image();
+                            img.onload = () => {
+                                this.dimText = img.naturalWidth + ' × ' + img.naturalHeight + ' px';
+                                this.dimValid = (img.naturalWidth === this.reqW && img.naturalHeight === this.reqH);
+                            };
+                            img.src = url;
+                        }
+                    }"
+                    class="grid gap-2 sm:grid-cols-[30%_1fr] sm:items-start"
+                >
+                    <div class="pt-1">
+                        <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Footer PDF</span>
+                        <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">
+                            Resolusi wajib: <strong>{{ \App\Models\Company::PDF_FOOTER_WIDTH }} × {{ \App\Models\Company::PDF_FOOTER_HEIGHT }} px</strong> (PNG/JPG, maks. 2 MB)
+                        </span>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block cursor-pointer rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3 transition hover:border-brand-300 hover:bg-brand-50/50 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-brand-500/50">
+                            <template x-if="preview">
+                                <img :src="preview" alt="Pratinjau Footer PDF" class="mb-2 w-full max-h-16 rounded border border-gray-200 bg-white object-contain dark:border-gray-700">
+                            </template>
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="truncate text-xs font-medium text-gray-700 dark:text-gray-300" x-text="fileName || 'Pilih gambar Footer ({{ \App\Models\Company::PDF_FOOTER_WIDTH }} × {{ \App\Models\Company::PDF_FOOTER_HEIGHT }} px)'"></span>
+                                <span x-show="dimText" class="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold" :class="dimValid ? 'bg-emerald-50 text-emerald-700' : 'bg-error-50 text-error-700'" x-text="dimText + (dimValid ? ' ✓' : ' (Harus {{ \App\Models\Company::PDF_FOOTER_WIDTH }}×{{ \App\Models\Company::PDF_FOOTER_HEIGHT }})')"></span>
+                            </div>
+                            <input name="pdf_footer" type="file" accept="image/png,image/jpeg" class="sr-only" @change="choose">
+                        </label>
+                        @if ($company?->pdf_footer_path)
+                            <label class="inline-flex items-center gap-2 text-xs text-error-600 cursor-pointer">
+                                <input type="checkbox" name="remove_pdf_footer" value="1" class="rounded border-gray-300 text-error-600 focus:ring-error-500">
+                                <span>Hapus Footer custom (kembali ke footer bawaan)</span>
+                            </label>
+                        @endif
+                        @error('pdf_footer')<span class="block text-xs text-error-600">{{ $message }}</span>@enderror
+                    </div>
+                </div>
+            </div>
+
             <!-- Section Customize Template Numbering Invoice -->
             <div class="mt-6 border-t border-gray-200 pt-6 dark:border-gray-800"
                  x-data="{

@@ -12,6 +12,11 @@ class Company extends Model
     use HasFactory;
     use SoftDeletes;
 
+    public const PDF_HEADER_WIDTH = 1200;
+    public const PDF_HEADER_HEIGHT = 200;
+    public const PDF_FOOTER_WIDTH = 1200;
+    public const PDF_FOOTER_HEIGHT = 120;
+
     protected $fillable = [
         'name',
         'email',
@@ -19,6 +24,8 @@ class Company extends Model
         'address',
         'tax_number',
         'logo_path',
+        'pdf_header_path',
+        'pdf_footer_path',
         'pic_name',
         'pic_email',
         'pic_phone',

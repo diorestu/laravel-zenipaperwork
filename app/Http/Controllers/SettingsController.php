@@ -22,16 +22,41 @@ class SettingsController extends Controller
 
     public function updateCompany(UpdateCompanyProfileRequest $request)
     {
+        $company = $request->user()->company;
         $data = $request->validated();
+
         if ($request->hasFile('logo')) {
-            if ($request->user()->company->logo_path) {
-                Storage::disk('public')->delete($request->user()->company->logo_path);
+            if ($company->logo_path) {
+                Storage::disk('public')->delete($company->logo_path);
             }
             $data['logo_path'] = $request->file('logo')->store('company-logos', 'public');
         }
-        unset($data['logo']);
 
-        $request->user()->company->update($data);
+        if ($request->boolean('remove_pdf_header') && $company->pdf_header_path) {
+            Storage::disk('public')->delete($company->pdf_header_path);
+            $data['pdf_header_path'] = null;
+        }
+        if ($request->hasFile('pdf_header')) {
+            if ($company->pdf_header_path) {
+                Storage::disk('public')->delete($company->pdf_header_path);
+            }
+            $data['pdf_header_path'] = $request->file('pdf_header')->store('company-letterheads', 'public');
+        }
+
+        if ($request->boolean('remove_pdf_footer') && $company->pdf_footer_path) {
+            Storage::disk('public')->delete($company->pdf_footer_path);
+            $data['pdf_footer_path'] = null;
+        }
+        if ($request->hasFile('pdf_footer')) {
+            if ($company->pdf_footer_path) {
+                Storage::disk('public')->delete($company->pdf_footer_path);
+            }
+            $data['pdf_footer_path'] = $request->file('pdf_footer')->store('company-letterheads', 'public');
+        }
+
+        unset($data['logo'], $data['pdf_header'], $data['pdf_footer'], $data['remove_pdf_header'], $data['remove_pdf_footer']);
+
+        $company->update($data);
 
         if ($request->boolean('from_mobile') || str_contains($request->header('referer', ''), '/mobile')) {
             return redirect()->route('mobile.profile')->with('success', 'Profil perusahaan diperbarui.');

@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Support\IndonesianFormatter;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -240,4 +242,254 @@ it('formats Indonesian terbilang numbers and agreement dates accurately', functi
     expect(IndonesianFormatter::terbilangRupiah(100000000))->toBe('Seratus Juta Rupiah');
     expect(IndonesianFormatter::tanggalPerjanjian(Carbon::create(2026, 11, 24)))
         ->toBe('Selasa tanggal 24 (Dua Puluh Empat) bulan November tahun 2026 (Dua Ribu Dua Puluh Enam)');
+});
+
+it('validates fixed resolution for custom PDF header and footer images and renders MoU PDF', function () {
+    Storage::fake('public');
+    $user = mouTestUser();
+    $client = Client::factory()->for($user->company)->create();
+
+    // Reject wrong resolution
+    $this->actingAs($user)
+        ->put(route('settings.company.update'), [
+            'name' => $user->company->name,
+            'pdf_header' => UploadedFile::fake()->image('bad-header.png', 800, 100),
+            'pdf_footer' => UploadedFile::fake()->image('bad-footer.png', 800, 100),
+        ])
+        ->assertSessionHasErrors(['pdf_header', 'pdf_footer']);
+
+    // Accept exact required resolution (1200x200 and 1200x120)
+    $this->actingAs($user)
+        ->put(route('settings.company.update'), [
+            'name' => $user->company->name,
+            'pdf_header' => UploadedFile::fake()->image('header.png', Company::PDF_HEADER_WIDTH, Company::PDF_HEADER_HEIGHT),
+            'pdf_footer' => UploadedFile::fake()->image('footer.png', Company::PDF_FOOTER_WIDTH, Company::PDF_FOOTER_HEIGHT),
+        ])
+        ->assertRedirect(route('settings.company'));
+
+    $user->company->refresh();
+    expect($user->company->pdf_header_path)->not->toBeNull();
+    expect($user->company->pdf_footer_path)->not->toBeNull();
+    Storage::disk('public')->assertExists($user->company->pdf_header_path);
+    Storage::disk('public')->assertExists($user->company->pdf_footer_path);
+
+    $mou = Mou::create([
+        'company_id' => $user->company_id,
+        'client_id' => $client->id,
+        'number' => 'MOU/CUSTOM-HF/001',
+        'title' => 'Kerjasama Jasa Konsultansi',
+        'signing_location' => 'Tangerang',
+        'signing_date' => '2026-12-01',
+        'first_party_name' => 'Adi Putra Rizkillah',
+        'first_party_position' => 'Direktur Utama',
+        'first_party_company' => $user->company->name,
+        'second_party_name' => $client->name,
+        'second_party_position' => 'Direktur',
+        'second_party_company' => $client->company_name ?: $client->name,
+        'contract_value' => 12000000,
+        'billing_cycle' => 'monthly',
+        'billing_amount' => 1000000,
+        'start_date' => '2026-12-01',
+        'end_date' => '2027-11-30',
+        'scope_items' => ['Laporan Keuangan Bulanan'],
+        'status' => 'draft',
+    ]);
+
+    $this->actingAs($user)->get(route('mous.show', $mou))
+        ->assertOk()
+        ->assertSee($user->company->pdf_header_path)
+        ->assertSee($user->company->pdf_footer_path);
+
+    $pdfResponse = $this->actingAs($user)->get(route('mous.pdf', $mou));
+    $pdfResponse->assertOk();
+    expect($pdfResponse->headers->get('content-type'))->toContain('application/pdf');
+
+    // Remove custom header and footer
+    $oldHeader = $user->company->pdf_header_path;
+    $oldFooter = $user->company->pdf_footer_path;
+    $this->actingAs($user)
+        ->put(route('settings.company.update'), [
+            'name' => $user->company->name,
+            'remove_pdf_header' => 1,
+            'remove_pdf_footer' => 1,
+        ])
+        ->assertRedirect(route('settings.company'));
+
+    $user->company->refresh();
+    expect($user->company->pdf_header_path)->toBeNull();
+    expect($user->company->pdf_footer_path)->toBeNull();
+    Storage::disk('public')->assertMissing($oldHeader);
+    Storage::disk('public')->assertMissing($oldFooter);
+});
+
+it('supports custom invoice count, custom nominal, and custom expired date per period on MoU', function () {
+    Carbon::setTestNow(Carbon::create(2026, 12, 1, 9, 0, 0));
+
+    $user = mouTestUser();
+    $user->company->update([
+        'active_plan' => 'business',
+        'subscription_ends_at' => Carbon::create(2028, 1, 1),
+    ]);
+    $client = Client::factory()->for($user->company)->create(['company_name' => 'PT Termin Custom']);
+    $sentQuotation = Quotation::factory()->for($user->company)->for($client)->create([
+        'status' => 'sent',
+        'total' => 24000000,
+    ]);
+
+    // Reject due_date earlier than issue_date
+    $this->actingAs($user)
+        ->post(route('mous.store'), [
+            'quotation_id' => $sentQuotation->id,
+            'client_id' => $client->id,
+            'title' => 'Kerjasama Termin Custom',
+            'signing_date' => '2026-12-01',
+            'first_party_name' => 'Adi Putra',
+            'first_party_position' => 'Direktur Utama',
+            'first_party_company' => $user->company->name,
+            'second_party_name' => $client->name,
+            'second_party_position' => 'Direktur',
+            'second_party_company' => 'PT Termin Custom',
+            'contract_value' => 24000000,
+            'billing_cycle' => 'custom',
+            'start_date' => '2026-12-01',
+            'end_date' => '2027-06-30',
+            'payment_schedules' => [
+                ['label' => 'Termin 1 (DP)', 'issue_date' => '2026-12-10', 'due_date' => '2026-12-05', 'amount' => 10000000],
+            ],
+        ])
+        ->assertSessionHasErrors('payment_schedules.0.due_date');
+
+    // Store valid 3-period custom schedule with different nominals & expired dates
+    $this->actingAs($user)
+        ->post(route('mous.store'), [
+            'quotation_id' => $sentQuotation->id,
+            'client_id' => $client->id,
+            'title' => 'Kerjasama Termin Custom',
+            'signing_date' => '2026-12-01',
+            'first_party_name' => 'Adi Putra',
+            'first_party_position' => 'Direktur Utama',
+            'first_party_company' => $user->company->name,
+            'second_party_name' => $client->name,
+            'second_party_position' => 'Direktur',
+            'second_party_company' => 'PT Termin Custom',
+            'contract_value' => 24000000,
+            'billing_cycle' => 'custom',
+            'start_date' => '2026-12-01',
+            'end_date' => '2027-06-30',
+            'auto_generate_invoice' => true,
+            'payment_schedules' => [
+                ['label' => 'Termin 1 (DP)', 'issue_date' => '2026-12-01', 'due_date' => '2026-12-15', 'amount' => 10000000],
+                ['label' => 'Termin 2 (Progress)', 'issue_date' => '2027-02-01', 'due_date' => '2027-02-20', 'amount' => 8000000],
+                ['label' => 'Termin 3 (Pelunasan)', 'issue_date' => '2027-05-01', 'due_date' => '2027-05-31', 'amount' => 6000000],
+            ],
+        ])
+        ->assertRedirect();
+
+    $mou = Mou::firstOrFail();
+    expect($mou->paymentSchedules)->toHaveCount(3);
+
+    // Approve MoU -> Period 1 (2026-12-01) auto-generates with custom nominal 10jt & custom expired date 2026-12-15
+    $this->actingAs($user)->patch(route('mous.status', $mou), ['status' => 'approved'])->assertRedirect();
+
+    $inv1 = Invoice::where('mou_id', $mou->id)->where('mou_period_number', 1)->firstOrFail();
+    expect((float) $inv1->total)->toBe(10000000.0);
+    expect($inv1->issue_date->toDateString())->toBe('2026-12-01');
+    expect($inv1->due_date->toDateString())->toBe('2026-12-15');
+    expect($mou->refresh()->next_invoice_date->toDateString())->toBe('2027-02-01');
+
+    // Move clock to 2027-02-01 -> Period 2 auto-generates with custom nominal 8jt & custom expired date 2027-02-20
+    Carbon::setTestNow(Carbon::create(2027, 2, 1, 9, 0, 0));
+    $this->artisan('mous:generate-invoices')->assertExitCode(0);
+
+    $inv2 = Invoice::where('mou_id', $mou->id)->where('mou_period_number', 2)->firstOrFail();
+    expect((float) $inv2->total)->toBe(8000000.0);
+    expect($inv2->issue_date->toDateString())->toBe('2027-02-01');
+    expect($inv2->due_date->toDateString())->toBe('2027-02-20');
+    expect($mou->refresh()->next_invoice_date->toDateString())->toBe('2027-05-01');
+
+    // Manual trigger Period 3 -> 6jt & expired 2027-05-31
+    $this->actingAs($user)
+        ->post(route('mous.generate-invoice', $mou), ['period_number' => 3])
+        ->assertRedirect();
+
+    $inv3 = Invoice::where('mou_id', $mou->id)->where('mou_period_number', 3)->firstOrFail();
+    expect((float) $inv3->total)->toBe(6000000.0);
+    expect($inv3->issue_date->toDateString())->toBe('2027-05-01');
+    expect($inv3->due_date->toDateString())->toBe('2027-05-31');
+    expect($mou->refresh()->next_invoice_date)->toBeNull();
+
+    Carbon::setTestNow();
+});
+
+it('allows deleting single and bulk MoUs and enforces company isolation', function () {
+    $user = mouTestUser();
+    $otherUser = mouTestUser();
+    $client = Client::factory()->for($user->company)->create();
+
+    $mou1 = Mou::create([
+        'company_id' => $user->company_id,
+        'client_id' => $client->id,
+        'number' => 'MOU/DEL/001',
+        'title' => 'MoU Hapus Satu',
+        'signing_date' => '2026-12-01',
+        'first_party_name' => 'Adi Putra',
+        'first_party_position' => 'Direktur Utama',
+        'first_party_company' => $user->company->name,
+        'second_party_name' => $client->name,
+        'second_party_position' => 'Direktur',
+        'second_party_company' => $client->company_name ?: $client->name,
+        'contract_value' => 1000000,
+        'billing_cycle' => 'one_time',
+        'billing_amount' => 1000000,
+        'start_date' => '2026-12-01',
+        'end_date' => '2026-12-31',
+        'status' => 'draft',
+    ]);
+
+    $mou2 = Mou::create([
+        'company_id' => $user->company_id,
+        'client_id' => $client->id,
+        'number' => 'MOU/DEL/002',
+        'title' => 'MoU Hapus Massal',
+        'signing_date' => '2026-12-01',
+        'first_party_name' => 'Adi Putra',
+        'first_party_position' => 'Direktur Utama',
+        'first_party_company' => $user->company->name,
+        'second_party_name' => $client->name,
+        'second_party_position' => 'Direktur',
+        'second_party_company' => $client->company_name ?: $client->name,
+        'contract_value' => 1000000,
+        'billing_cycle' => 'one_time',
+        'billing_amount' => 1000000,
+        'start_date' => '2026-12-01',
+        'end_date' => '2026-12-31',
+        'status' => 'draft',
+    ]);
+
+    $this->actingAs($user)->get(route('mous.show', $mou1))
+        ->assertOk()
+        ->assertSee('Hapus MoU');
+
+    $this->actingAs($user)->getJson(route('mous.index', ['datatable' => 1]))
+        ->assertOk()
+        ->assertSee('Hapus MoU')
+        ->assertSee('mous-bulk-delete-form');
+
+    $this->actingAs($otherUser)
+        ->delete(route('mous.destroy', $mou1))
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->delete(route('mous.destroy', $mou1))
+        ->assertRedirect(route('mous.index'));
+
+    expect(Mou::find($mou1->id))->toBeNull();
+    expect(Mou::withTrashed()->find($mou1->id))->not->toBeNull();
+
+    $this->actingAs($user)
+        ->post(route('mous.bulk-delete'), ['ids' => [$mou2->id]])
+        ->assertRedirect();
+
+    expect(Mou::find($mou2->id))->toBeNull();
+    expect(Mou::withTrashed()->find($mou2->id))->not->toBeNull();
 });

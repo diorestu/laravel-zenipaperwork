@@ -60,6 +60,9 @@ class MouService
 
             $status = $data['status'] ?? 'draft';
 
+            $schedules = $this->normalizePaymentSchedules($data['payment_schedules'] ?? []);
+            $billingAmount = (float) ($data['billing_amount'] ?? ($schedules[0]['amount'] ?? 0));
+
             $mou = Mou::create([
                 'company_id' => $user->company_id,
                 'client_id' => $data['client_id'],
@@ -84,7 +87,7 @@ class MouService
                 'second_party_business_field' => $data['second_party_business_field'] ?? null,
                 'contract_value' => (float) ($data['contract_value'] ?? 0),
                 'billing_cycle' => $data['billing_cycle'] ?? 'monthly',
-                'billing_amount' => (float) ($data['billing_amount'] ?? 0),
+                'billing_amount' => $billingAmount,
                 'payment_due_days' => (int) ($data['payment_due_days'] ?? 7),
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
@@ -98,11 +101,15 @@ class MouService
                 'notes' => $data['notes'] ?? null,
             ]);
 
+            if ($schedules !== []) {
+                $mou->paymentSchedules()->createMany($schedules);
+            }
+
             if ($status === 'approved') {
                 return $this->approve($mou);
             }
 
-            return $mou->load(['client', 'quotation', 'bankAccount', 'invoices']);
+            return $mou->load(['client', 'quotation', 'bankAccount', 'paymentSchedules', 'invoices']);
         });
     }
 
@@ -112,6 +119,9 @@ class MouService
             $scopeItems = $this->normalizeScopeItems($data['scope_items'] ?? []);
             $wasApproved = $mou->status === 'approved';
             $newStatus = $data['status'] ?? $mou->status;
+
+            $schedules = $this->normalizePaymentSchedules($data['payment_schedules'] ?? []);
+            $billingAmount = (float) ($data['billing_amount'] ?? ($schedules[0]['amount'] ?? $mou->billing_amount));
 
             $mou->update([
                 'client_id' => $data['client_id'],
@@ -136,7 +146,7 @@ class MouService
                 'second_party_business_field' => $data['second_party_business_field'] ?? null,
                 'contract_value' => (float) ($data['contract_value'] ?? 0),
                 'billing_cycle' => $data['billing_cycle'] ?? $mou->billing_cycle,
-                'billing_amount' => (float) ($data['billing_amount'] ?? 0),
+                'billing_amount' => $billingAmount,
                 'payment_due_days' => (int) ($data['payment_due_days'] ?? 7),
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
@@ -150,6 +160,13 @@ class MouService
                 'notes' => $data['notes'] ?? null,
             ]);
 
+            if (array_key_exists('payment_schedules', $data)) {
+                $mou->paymentSchedules()->delete();
+                if ($schedules !== []) {
+                    $mou->paymentSchedules()->createMany($schedules);
+                }
+            }
+
             if (! $wasApproved && $newStatus === 'approved') {
                 return $this->approve($mou);
             }
@@ -158,7 +175,7 @@ class MouService
                 $this->syncNextInvoiceDate($mou);
             }
 
-            return $mou->refresh()->load(['client', 'quotation', 'bankAccount', 'invoices']);
+            return $mou->refresh()->load(['client', 'quotation', 'bankAccount', 'paymentSchedules', 'invoices']);
         });
     }
 
@@ -182,6 +199,24 @@ class MouService
 
     public function computePeriods(Mou $mou): Collection
     {
+        $mou->loadMissing(['invoices', 'paymentSchedules']);
+        $invoicesByPeriod = $mou->invoices->keyBy('mou_period_number');
+
+        if ($mou->paymentSchedules->isNotEmpty()) {
+            return $mou->paymentSchedules->map(function ($schedule) use ($invoicesByPeriod): array {
+                return [
+                    'period_number' => (int) $schedule->period_number,
+                    'label' => $schedule->label,
+                    'start_date' => $schedule->issue_date->copy()->startOfDay(),
+                    'end_date' => $schedule->due_date->copy()->startOfDay(),
+                    'issue_date' => $schedule->issue_date->copy()->startOfDay(),
+                    'due_date' => $schedule->due_date->copy()->startOfDay(),
+                    'amount' => (float) $schedule->amount,
+                    'invoice' => $invoicesByPeriod->get($schedule->period_number),
+                ];
+            })->values();
+        }
+
         $start = $mou->start_date?->copy()->startOfDay();
         $end = $mou->end_date?->copy()->startOfDay();
 
@@ -189,14 +224,12 @@ class MouService
             return collect();
         }
 
-        $mou->loadMissing('invoices');
-        $invoicesByPeriod = $mou->invoices->keyBy('mou_period_number');
-
         if ($mou->billing_cycle === 'one_time') {
             $invoice = $invoicesByPeriod->get(1);
 
             return collect([[
                 'period_number' => 1,
+                'label' => 'Periode 1',
                 'start_date' => $start->copy(),
                 'end_date' => $end->copy(),
                 'issue_date' => $start->copy(),
@@ -241,6 +274,7 @@ class MouService
 
             $periods->push([
                 'period_number' => $periodNumber,
+                'label' => 'Periode '.$periodNumber,
                 'start_date' => $periodStart,
                 'end_date' => $periodEnd,
                 'issue_date' => $periodStart->copy(),
@@ -265,7 +299,7 @@ class MouService
             ->where('auto_generate_invoice', true)
             ->whereNotNull('next_invoice_date')
             ->whereDate('next_invoice_date', '<=', $today->toDateString())
-            ->with(['company', 'client', 'quotation.items', 'bankAccount', 'invoices'])
+            ->with(['company', 'client', 'quotation.items', 'bankAccount', 'paymentSchedules', 'invoices'])
             ->get();
 
         $createdCount = 0;
@@ -350,11 +384,12 @@ class MouService
                 && abs((float) $quotation->total - $amount) < 0.01
                 && $quotation->items->isNotEmpty();
 
-            $notes = "Tagihan periode {$periodNumber} berdasarkan Perjanjian Kerjasama (MoU) No: {$mou->number}";
+            $periodLabel = $period['label'] ?? 'Periode '.$periodNumber;
+            $notes = "Tagihan {$periodLabel} berdasarkan Perjanjian Kerjasama (MoU) No: {$mou->number}";
             if ($quotation) {
                 $notes .= "\nReferensi Penawaran: {$quotation->number}";
             }
-            $notes .= "\nPeriode Layanan: ".$period['start_date']->format('d M Y').' - '.$period['end_date']->format('d M Y');
+            $notes .= "\nTanggal Terbit: ".$issueDate->format('d M Y').' | Jatuh Tempo: '.$dueDate->format('d M Y');
 
             if ($mou->bankAccount) {
                 $notes .= "\n\nPembayaran ke rekening:\n{$mou->bankAccount->bank_name} a/n {$mou->bankAccount->account_name} ({$mou->bankAccount->account_number})";
@@ -404,7 +439,7 @@ class MouService
             } else {
                 $periodRange = $period['start_date']->format('d M Y').' – '.$period['end_date']->format('d M Y');
                 $scopeSummary = collect($mou->scope_items ?? [])->take(3)->implode("\n- ");
-                $description = "{$mou->title} — Periode {$periodNumber} ({$periodRange})";
+                $description = "{$mou->title} — {$periodLabel} ({$periodRange})";
                 if ($scopeSummary !== '') {
                     $description .= "\n- {$scopeSummary}";
                 }
@@ -469,11 +504,32 @@ class MouService
         }
 
         $mou->unsetRelation('invoices');
+        $mou->unsetRelation('paymentSchedules');
         $nextPeriod = $this->computePeriods($mou)->first(fn (array $period) => $period['invoice'] === null);
 
         $mou->updateQuietly([
             'next_invoice_date' => $nextPeriod ? $nextPeriod['issue_date']->toDateString() : null,
         ]);
+    }
+
+    private function normalizePaymentSchedules(array $schedules): array
+    {
+        return collect($schedules)
+            ->filter(fn (array $row): bool => ! empty($row['issue_date']) && ! empty($row['due_date']))
+            ->values()
+            ->map(function (array $row, int $index): array {
+                $periodNumber = $index + 1;
+                $label = trim((string) ($row['label'] ?? ''));
+
+                return [
+                    'period_number' => $periodNumber,
+                    'label' => $label !== '' ? $label : 'Periode '.$periodNumber,
+                    'issue_date' => $row['issue_date'],
+                    'due_date' => $row['due_date'],
+                    'amount' => round((float) ($row['amount'] ?? 0), 2),
+                ];
+            })
+            ->all();
     }
 
     public function scopeItemsFromQuotation(Quotation $quotation): array

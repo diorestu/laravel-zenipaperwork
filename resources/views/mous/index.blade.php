@@ -43,14 +43,15 @@
     @endif
 
     <!-- DataTable Section -->
-    <section class="rounded-lg border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-        <form method="POST" action="{{ route('mous.bulk-delete') }}" x-data="{ hasSelection: false }" @change="hasSelection = document.querySelectorAll('.dt-checkbox:checked').length > 0">
+    <section class="rounded-lg border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]" x-data="{ hasSelection: false }" @change="hasSelection = document.querySelectorAll('.dt-checkbox:checked').length > 0">
+        <form id="mous-bulk-delete-form" method="POST" action="{{ route('mous.bulk-delete') }}" class="hidden">
             @csrf
+        </form>
             <div class="border-b border-gray-100 p-5 dark:border-gray-800">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex items-center gap-3">
                         <template x-if="hasSelection">
-                            <button type="submit" onclick="return confirm('Apakah Anda yakin ingin menghapus MoU yang dipilih?')" class="inline-flex items-center justify-center rounded-lg bg-error-500 px-3 py-1.5 text-xs font-medium text-white shadow-theme-xs hover:bg-error-600">
+                            <button type="submit" form="mous-bulk-delete-form" onclick="return confirm('Apakah Anda yakin ingin menghapus MoU yang dipilih?')" class="inline-flex items-center justify-center rounded-lg bg-error-500 px-3 py-1.5 text-xs font-medium text-white shadow-theme-xs hover:bg-error-600">
                                 Hapus Terpilih
                             </button>
                         </template>
@@ -126,7 +127,6 @@
                     <tbody class="bg-white dark:bg-transparent"></tbody>
                 </table>
             </div>
-        </form>
     </section>
 
     <!-- Edit Modal -->

@@ -91,6 +91,11 @@ class Mou extends Model
         return $this->hasMany(Invoice::class)->orderBy('mou_period_number');
     }
 
+    public function paymentSchedules(): HasMany
+    {
+        return $this->hasMany(MouPaymentSchedule::class)->orderBy('period_number');
+    }
+
     public function billingCycleLabel(): string
     {
         return match ($this->billing_cycle) {
@@ -98,6 +103,7 @@ class Mou extends Model
             'quarterly' => 'Triwulanan (3 Bulan)',
             'yearly' => 'Tahunan',
             'one_time' => 'Sekaligus',
+            'custom' => 'Custom Periode',
             default => ucfirst((string) $this->billing_cycle),
         };
     }
@@ -109,6 +115,7 @@ class Mou extends Model
             'quarterly' => 'Triwulan',
             'yearly' => 'Tahun',
             'one_time' => 'Kontrak',
+            'custom' => 'Termin',
             default => 'Periode',
         };
     }

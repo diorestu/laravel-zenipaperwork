@@ -49,6 +49,11 @@
                 <button class="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Batalkan</button>
             </form>
         @endif
+
+        <form method="POST" action="{{ route('mous.destroy', $mou) }}" onsubmit="return confirm('Apakah Anda yakin ingin menghapus MoU {{ $mou->number }}?')">
+            @csrf @method('DELETE')
+            <button type="submit" class="rounded-md border border-error-200 bg-error-50 px-3 py-2 text-sm font-medium text-error-600 hover:bg-error-100 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">Hapus MoU</button>
+        </form>
     </div>
 
     @if ($mou->quotation)
@@ -61,7 +66,23 @@
 <div class="grid gap-6 lg:grid-cols-[1fr_26rem]">
     <!-- Left: Legal Document Preview -->
     <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-theme-sm dark:border-gray-800 dark:bg-white/[0.03] space-y-6 text-sm text-gray-700 dark:text-gray-300">
-        <!-- Kop & Judul (mengikuti kop surat eksisting Paperwork) -->
+        <!-- Kop & Judul (mengikuti kop surat eksisting atau custom header jika diunggah) -->
+        @if ($mou->company?->pdf_header_path)
+            <div class="border-b border-gray-100 pb-5 dark:border-gray-800 space-y-4">
+                <img src="{{ Storage::disk('public')->url($mou->company->pdf_header_path) }}" alt="Header Kop Surat" class="w-full max-h-28 object-contain rounded">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2">
+                    <div>
+                        <h1 class="text-xl font-bold tracking-tight text-gray-900 dark:text-white font-serif">PERJANJIAN KERJASAMA</h1>
+                        <p class="text-xs font-medium text-brand-600 dark:text-brand-400">No: {{ $mou->number }}</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 text-xs">
+                        <x-status-badge :status="$mou->status" />
+                        <span class="text-gray-500">Tanggal: <strong class="text-gray-700 dark:text-gray-300"><x-date-display :date="$mou->signing_date" /></strong></span>
+                        <span class="text-gray-500">Periode: <strong class="text-gray-700 dark:text-gray-300">{{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}</strong></span>
+                    </div>
+                </div>
+            </div>
+        @else
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-gray-100 pb-5 dark:border-gray-800">
             <div class="space-y-3">
                 @if ($mou->company?->logo_path)
@@ -104,7 +125,9 @@
                 </div>
             </div>
         </div>
+        @endif
 
+        <div class="font-serif space-y-6">
         <div class="border-b border-gray-100 pb-4 dark:border-gray-800">
             <div class="grid gap-1 text-xs sm:max-w-lg">
                 <div class="grid grid-cols-[100px_1fr]"><span class="text-gray-500">Perihal</span><span class="font-semibold text-gray-900 dark:text-white">: {{ $mou->title }}</span></div>
@@ -186,6 +209,13 @@
                 <strong class="text-gray-900 dark:text-white">Pasal 6 – Pasal 15:</strong> Perpajakan, Kerahasiaan Informasi (NDA), Keadaan Kahar (<em>Force Majeure</em>), Wanprestasi & Pinalti Jangka Waktu Kontrak, Larangan Pembajakan Tenaga Kerja ({{ $mou->non_solicitation_years }} tahun, denda Rp {{ number_format((float) $mou->non_solicitation_penalty, 0, ',', '.') }}), Pengakhiran Perjanjian, Hukum yang Berlaku, Addendum, Penyelesaian Sengketa (BANI), dan Penutup tercantum lengkap dalam dokumen PDF resmi.
             </div>
         </div>
+        </div>
+
+        @if ($mou->company?->pdf_footer_path)
+            <div class="border-t border-gray-100 pt-4 dark:border-gray-800">
+                <img src="{{ Storage::disk('public')->url($mou->company->pdf_footer_path) }}" alt="Footer PDF" class="w-full max-h-20 object-contain rounded">
+            </div>
+        @endif
     </section>
 
     <!-- Right: Jadwal Periode & Invoice Otomatis -->
@@ -216,9 +246,9 @@
                     <div class="rounded-lg border {{ $inv ? 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/20 dark:bg-emerald-500/5' : 'border-gray-200 bg-gray-50/50 dark:border-gray-800 dark:bg-white/[0.02]' }} p-3 text-xs">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                <p class="font-semibold text-gray-900 dark:text-white">Periode {{ $period['period_number'] }}</p>
+                                <p class="font-semibold text-gray-900 dark:text-white">{{ $period['label'] ?? ('Periode ' . $period['period_number']) }}</p>
                                 <p class="text-[11px] text-gray-500">
-                                    {{ $period['start_date']->format('d M Y') }} – {{ $period['end_date']->format('d M Y') }}
+                                    Terbit: <strong>{{ $period['issue_date']->format('d M Y') }}</strong> • Expired: <strong>{{ $period['due_date']->format('d M Y') }}</strong>
                                 </p>
                             </div>
                             <p class="font-bold text-gray-900 dark:text-white">

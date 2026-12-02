@@ -291,28 +291,45 @@
         <div class="watermark">PAPERWORK FREE</div>
     @endif
 
+    @php
+        $customHeaderPath = ($invoice->company?->pdf_header_path && file_exists(storage_path('app/public/' . $invoice->company->pdf_header_path)))
+            ? storage_path('app/public/' . $invoice->company->pdf_header_path)
+            : null;
+        $customFooterPath = ($invoice->company?->pdf_footer_path && file_exists(storage_path('app/public/' . $invoice->company->pdf_footer_path)))
+            ? storage_path('app/public/' . $invoice->company->pdf_footer_path)
+            : null;
+    @endphp
+
+    @if ($customHeaderPath)
+        <div style="margin-bottom: 12px;">
+            <img src="{{ $customHeaderPath }}" style="width: 100%; height: auto; max-height: 98px; display: block;">
+        </div>
+    @endif
+
     <!-- Top Header: Logo & Company Info vs Doc Title & Metadata -->
     <table class="header-table">
         <tr>
             <!-- Left: Company Logo & Details -->
             <td>
-                @if ($invoice->company->logo_path && file_exists(storage_path('app/public/' . $invoice->company->logo_path)))
-                    <img src="{{ storage_path('app/public/' . $invoice->company->logo_path) }}" style="height: 56px; max-width: 200px; object-fit: contain;">
-                @else
-                    <div style="background-color: #f3f4f6; color: #374151; font-weight: bold; font-size: 18px; width: 56px; height: 56px; line-height: 56px; text-align: center; border-radius: 8px; text-transform: uppercase;">
-                        {{ substr($invoice->company->name, 0, 2) }}
-                    </div>
-                @endif
-                
-                <div class="company-name">{{ $invoice->company->name }}</div>
-                @if ($invoice->company->address)
-                    <div class="company-address">{{ $invoice->company->address }}</div>
-                @endif
-                @if ($invoice->company->email || $invoice->company->phone)
-                    <div class="company-contact">
-                        {{ $invoice->company->email }}{{ $invoice->company->email && $invoice->company->phone ? ' | ' : '' }}{{ $invoice->company->phone }}
-                    </div>
-                @endif
+                @unless ($customHeaderPath)
+                    @if ($invoice->company->logo_path && file_exists(storage_path('app/public/' . $invoice->company->logo_path)))
+                        <img src="{{ storage_path('app/public/' . $invoice->company->logo_path) }}" style="height: 56px; max-width: 200px; object-fit: contain;">
+                    @else
+                        <div style="background-color: #f3f4f6; color: #374151; font-weight: bold; font-size: 18px; width: 56px; height: 56px; line-height: 56px; text-align: center; border-radius: 8px; text-transform: uppercase;">
+                            {{ substr($invoice->company->name, 0, 2) }}
+                        </div>
+                    @endif
+
+                    <div class="company-name">{{ $invoice->company->name }}</div>
+                    @if ($invoice->company->address)
+                        <div class="company-address">{{ $invoice->company->address }}</div>
+                    @endif
+                    @if ($invoice->company->email || $invoice->company->phone)
+                        <div class="company-contact">
+                            {{ $invoice->company->email }}{{ $invoice->company->email && $invoice->company->phone ? ' | ' : '' }}{{ $invoice->company->phone }}
+                        </div>
+                    @endif
+                @endunless
             </td>
             
             <!-- Right: Doc Title & Metadata -->
@@ -561,5 +578,10 @@
             </td>
         </tr>
     </table>
+    @if ($customFooterPath)
+        <div style="margin-top: 24px;">
+            <img src="{{ $customFooterPath }}" style="width: 100%; height: auto; max-height: 56px; display: block;">
+        </div>
+    @endif
 </body>
 </html>

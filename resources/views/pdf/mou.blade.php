@@ -19,6 +19,15 @@
     $periodRange = IndonesianFormatter::tanggalPanjang($mou->start_date) . ' – ' . IndonesianFormatter::tanggalPanjang($mou->end_date);
     $cycleUnit = $mou->billingCycleUnitLabel();
     $scopeItems = $mou->scope_items ?: ['Penyediaan Jasa sesuai Penawaran Terlampir'];
+
+    $customHeaderPath = ($company?->pdf_header_path && file_exists(storage_path('app/public/' . $company->pdf_header_path)))
+        ? storage_path('app/public/' . $company->pdf_header_path)
+        : null;
+    $customFooterPath = ($company?->pdf_footer_path && file_exists(storage_path('app/public/' . $company->pdf_footer_path)))
+        ? storage_path('app/public/' . $company->pdf_footer_path)
+        : null;
+    $pageMarginTop = $customHeaderPath ? '138px' : '40px';
+    $pageMarginBottom = $customFooterPath ? '92px' : '60px';
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -29,10 +38,29 @@
         @import url('https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700;800;900&display=swap');
 
         @page {
-            margin: 40px 45px 60px 45px;
+            margin: {{ $pageMarginTop }} 45px {{ $pageMarginBottom }} 45px;
         }
 
-        body, h1, h2, h3, h4, h5, h6, table, th, td, span, div, p, li {
+        header.custom-header {
+            position: fixed;
+            top: -112px;
+            left: 0;
+            right: 0;
+            height: 98px;
+        }
+
+        .custom-header img {
+            width: 100%;
+            height: auto;
+            max-height: 98px;
+            display: block;
+        }
+
+        body, .mou-content, .mou-content h1, .mou-content h2, .mou-content h3, .mou-content table, .mou-content th, .mou-content td, .mou-content span, .mou-content div, .mou-content p, .mou-content li, footer, footer td {
+            font-family: 'DejaVu Serif', 'Times New Roman', Times, serif;
+        }
+
+        .header-table, .header-table h1, .header-table td, .header-table div, .header-table span {
             font-family: 'Barlow', Helvetica, Arial, sans-serif !important;
         }
 
@@ -121,12 +149,30 @@
 
         footer {
             position: fixed;
-            bottom: -35px;
+            bottom: {{ $customFooterPath ? '-74px' : '-35px' }};
             left: 0;
             right: 0;
-            height: 24px;
+            height: {{ $customFooterPath ? '64px' : '24px' }};
             font-size: 10px;
             color: #6b7280;
+        }
+
+        .custom-footer-img {
+            width: 100%;
+            height: auto;
+            max-height: 48px;
+            display: block;
+            margin-bottom: 3px;
+        }
+
+        .doc-heading-centered {
+            text-align: center;
+            margin: 4px 0 14px 0;
+        }
+
+        .doc-heading-centered .doc-title {
+            text-decoration: underline;
+            font-size: 17px;
         }
 
         .footer-table {
@@ -238,6 +284,9 @@
     @endif
 
     <footer>
+        @if ($customFooterPath)
+            <img src="{{ $customFooterPath }}" class="custom-footer-img" alt="Footer">
+        @endif
         <table class="footer-table">
             <tr>
                 <td>Kategori Dokumen: <strong>RAHASIA</strong></td>
@@ -246,51 +295,64 @@
         </table>
     </footer>
 
-    <!-- Existing Kop Surat (sama seperti Invoice & Penawaran) -->
-    <table class="header-table">
-        <tr>
-            <td>
-                @if ($company?->logo_path && file_exists(storage_path('app/public/' . $company->logo_path)))
-                    <img src="{{ storage_path('app/public/' . $company->logo_path) }}" style="height: 56px; max-width: 200px; object-fit: contain;">
-                @else
-                    <div style="background-color: #f3f4f6; color: #374151; font-weight: bold; font-size: 18px; width: 56px; height: 56px; line-height: 56px; text-align: center; border-radius: 8px; text-transform: uppercase;">
-                        {{ substr($company?->name ?? $mou->first_party_company, 0, 2) }}
-                    </div>
-                @endif
+    @if ($customHeaderPath)
+        <header class="custom-header">
+            <img src="{{ $customHeaderPath }}" alt="Kop Surat">
+        </header>
 
-                <div class="company-name">{{ $company?->name ?? $mou->first_party_company }}</div>
-                @if ($company?->address)
-                    <div class="company-address">{{ $company->address }}</div>
-                @endif
-                @if ($company?->email || $company?->phone)
-                    <div class="company-contact">
-                        {{ $company->email }}{{ $company->email && $company->phone ? ' | ' : '' }}{{ $company->phone }}
-                    </div>
-                @endif
-            </td>
+        <div class="mou-content">
+        <div class="doc-heading-centered">
+            <h1 class="doc-title">PERJANJIAN KERJASAMA</h1>
+            <div class="doc-number">No: {{ $mou->number }}</div>
+        </div>
+    @else
+        <!-- Existing Kop Surat (sama seperti Invoice & Penawaran) -->
+        <table class="header-table">
+            <tr>
+                <td>
+                    @if ($company?->logo_path && file_exists(storage_path('app/public/' . $company->logo_path)))
+                        <img src="{{ storage_path('app/public/' . $company->logo_path) }}" style="height: 56px; max-width: 200px; object-fit: contain;">
+                    @else
+                        <div style="background-color: #f3f4f6; color: #374151; font-weight: bold; font-size: 18px; width: 56px; height: 56px; line-height: 56px; text-align: center; border-radius: 8px; text-transform: uppercase;">
+                            {{ substr($company?->name ?? $mou->first_party_company, 0, 2) }}
+                        </div>
+                    @endif
 
-            <td class="text-right" style="width: 280px;">
-                <h1 class="doc-title">PERJANJIAN KERJASAMA</h1>
-                <div class="doc-number">{{ $mou->number }}</div>
+                    <div class="company-name">{{ $company?->name ?? $mou->first_party_company }}</div>
+                    @if ($company?->address)
+                        <div class="company-address">{{ $company->address }}</div>
+                    @endif
+                    @if ($company?->email || $company?->phone)
+                        <div class="company-contact">
+                            {{ $company->email }}{{ $company->email && $company->phone ? ' | ' : '' }}{{ $company->phone }}
+                        </div>
+                    @endif
+                </td>
 
-                <table style="width: 100%; border-collapse: collapse;">
-                    <tr>
-                        <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Tanggal:</td>
-                        <td class="text-right metadata-value" style="padding: 2px 0; width: 135px; font-size: 11px;">
-                            <x-date-display :date="$mou->signing_date" />
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Periode:</td>
-                        <td class="text-right metadata-value" style="padding: 2px 0; font-size: 11px;">
-                            {{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-    </table>
+                <td class="text-right" style="width: 280px;">
+                    <h1 class="doc-title">PERJANJIAN KERJASAMA</h1>
+                    <div class="doc-number">{{ $mou->number }}</div>
 
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <tr>
+                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Tanggal:</td>
+                            <td class="text-right metadata-value" style="padding: 2px 0; width: 135px; font-size: 11px;">
+                                <x-date-display :date="$mou->signing_date" />
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Periode:</td>
+                            <td class="text-right metadata-value" style="padding: 2px 0; font-size: 11px;">
+                                {{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+
+        <div class="mou-content">
+    @endif
     <table class="meta-table">
         <tr>
             <td style="width: 85px;">Perihal</td>
@@ -545,6 +607,7 @@
                 </td>
             </tr>
         </table>
+    </div>
     </div>
 </body>
 </html>
