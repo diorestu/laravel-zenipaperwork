@@ -73,16 +73,10 @@
         @if ($mou->company?->pdf_header_path)
             <div class="border-b border-gray-100 pb-5 dark:border-gray-800 space-y-4">
                 <img src="{{ Storage::disk('public')->url($mou->company->pdf_header_path) }}" alt="Header Kop Surat" class="w-full max-h-28 object-contain rounded">
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2">
-                    <div>
-                        <h1 class="text-xl font-bold tracking-tight text-gray-900 dark:text-white font-serif">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
-                        <p class="text-xs font-medium text-brand-600 dark:text-brand-400">No: {{ $mou->number }}</p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-3 text-xs">
-                        <x-status-badge :status="$mou->status" :lang="$lang" />
-                        <span class="text-gray-500">{{ $isEn ? 'Date:' : 'Tanggal:' }} <strong class="text-gray-700 dark:text-gray-300"><x-date-display :date="$mou->signing_date" /></strong></span>
-                        <span class="text-gray-500">{{ $isEn ? 'Period:' : 'Periode:' }} <strong class="text-gray-700 dark:text-gray-300">{{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}</strong></span>
-                    </div>
+                <div class="flex flex-wrap items-center justify-end gap-3 text-xs pt-2">
+                    <x-status-badge :status="$mou->status" :lang="$lang" />
+                    <span class="text-gray-500">{{ $isEn ? 'Date:' : 'Tanggal:' }} <strong class="text-gray-700 dark:text-gray-300"><x-date-display :date="$mou->signing_date" /></strong></span>
+                    <span class="text-gray-500">{{ $isEn ? 'Period:' : 'Periode:' }} <strong class="text-gray-700 dark:text-gray-300">{{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}</strong></span>
                 </div>
             </div>
         @else
@@ -131,6 +125,11 @@
         @endif
 
         <div class="font-serif space-y-6">
+        <div class="text-center space-y-0.5">
+            <h2 class="text-lg font-bold tracking-tight text-gray-900 dark:text-white">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h2>
+            <p class="text-xs font-bold text-gray-900 dark:text-white">No: {{ $mou->number }}</p>
+        </div>
+
         <div class="border-b border-gray-100 pb-4 dark:border-gray-800">
             <div class="grid gap-1 text-xs sm:max-w-lg">
                 <div class="grid grid-cols-[100px_1fr]"><span class="text-gray-500">{{ $isEn ? 'Subject' : 'Perihal' }}</span><span class="font-semibold text-gray-900 dark:text-white">: {{ $mou->title }}</span></div>

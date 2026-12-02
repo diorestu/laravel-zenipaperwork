@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreBankAccountRequest;
 use App\Http\Requests\UpdateCompanyProfileRequest;
 use App\Models\BankAccount;
+use App\Models\Company;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class SettingsController extends Controller
 {
@@ -32,26 +35,39 @@ class SettingsController extends Controller
             $data['logo_path'] = $request->file('logo')->store('company-logos', 'public');
         }
 
-        if ($request->boolean('remove_pdf_header') && $company->pdf_header_path) {
-            Storage::disk('public')->delete($company->pdf_header_path);
-            $data['pdf_header_path'] = null;
-        }
-        if ($request->hasFile('pdf_header')) {
-            if ($company->pdf_header_path) {
-                Storage::disk('public')->delete($company->pdf_header_path);
-            }
-            $data['pdf_header_path'] = $request->file('pdf_header')->store('company-letterheads', 'public');
-        }
+        $letterheads = [
+            [
+                'field' => 'pdf_header',
+                'remove' => 'remove_pdf_header',
+                'column' => 'pdf_header_path',
+                'width' => Company::PDF_HEADER_WIDTH,
+                'height' => Company::PDF_HEADER_HEIGHT,
+            ],
+            [
+                'field' => 'pdf_footer',
+                'remove' => 'remove_pdf_footer',
+                'column' => 'pdf_footer_path',
+                'width' => Company::PDF_FOOTER_WIDTH,
+                'height' => Company::PDF_FOOTER_HEIGHT,
+            ],
+        ];
 
-        if ($request->boolean('remove_pdf_footer') && $company->pdf_footer_path) {
-            Storage::disk('public')->delete($company->pdf_footer_path);
-            $data['pdf_footer_path'] = null;
-        }
-        if ($request->hasFile('pdf_footer')) {
-            if ($company->pdf_footer_path) {
-                Storage::disk('public')->delete($company->pdf_footer_path);
+        foreach ($letterheads as $cfg) {
+            $column = $cfg['column'];
+            if ($request->boolean($cfg['remove']) && $company->{$column}) {
+                Storage::disk('public')->delete($company->{$column});
+                $data[$column] = null;
             }
-            $data['pdf_footer_path'] = $request->file('pdf_footer')->store('company-letterheads', 'public');
+            if ($request->hasFile($cfg['field'])) {
+                if ($company->{$column}) {
+                    Storage::disk('public')->delete($company->{$column});
+                }
+                $data[$column] = $this->storeResizedLetterhead(
+                    $request->file($cfg['field']),
+                    $cfg['width'],
+                    $cfg['height']
+                );
+            }
         }
 
         unset($data['logo'], $data['pdf_header'], $data['pdf_footer'], $data['remove_pdf_header'], $data['remove_pdf_footer']);
@@ -169,5 +185,64 @@ class SettingsController extends Controller
         }
 
         return redirect()->route('settings.security')->with('error', 'Token tidak ditemukan.');
+    }
+
+    /**
+     * Store custom PDF header/footer image, force-resizing to exact target dimensions when needed.
+     */
+    private function storeResizedLetterhead(UploadedFile $file, int $targetWidth, int $targetHeight): string
+    {
+        $realPath = $file->getRealPath();
+        $imageInfo = $realPath ? @getimagesize($realPath) : false;
+
+        if ($imageInfo !== false && $imageInfo[0] === $targetWidth && $imageInfo[1] === $targetHeight) {
+            return $file->store('company-letterheads', 'public');
+        }
+
+        $raw = $realPath ? @file_get_contents($realPath) : false;
+        $src = $raw !== false ? @imagecreatefromstring($raw) : false;
+        if ($src === false) {
+            return $file->store('company-letterheads', 'public');
+        }
+
+        $srcWidth = imagesx($src);
+        $srcHeight = imagesy($src);
+
+        $dest = imagecreatetruecolor($targetWidth, $targetHeight);
+        $mime = $imageInfo['mime'] ?? $file->getMimeType();
+        $isJpeg = in_array($mime, ['image/jpeg', 'image/jpg'], true);
+
+        if ($isJpeg) {
+            $white = imagecolorallocate($dest, 255, 255, 255);
+            imagefill($dest, 0, 0, $white);
+        } else {
+            imagealphablending($dest, false);
+            imagesavealpha($dest, true);
+            $transparent = imagecolorallocatealpha($dest, 0, 0, 0, 127);
+            imagefill($dest, 0, 0, $transparent);
+        }
+
+        imagecopyresampled($dest, $src, 0, 0, 0, 0, $targetWidth, $targetHeight, $srcWidth, $srcHeight);
+
+        ob_start();
+        if ($isJpeg) {
+            imagejpeg($dest, null, 92);
+            $ext = 'jpg';
+        } else {
+            imagepng($dest, null, 6);
+            $ext = 'png';
+        }
+        $encoded = ob_get_clean();
+
+        unset($src, $dest);
+
+        if ($encoded === false || $encoded === '') {
+            return $file->store('company-letterheads', 'public');
+        }
+
+        $path = 'company-letterheads/' . Str::random(40) . '.' . $ext;
+        Storage::disk('public')->put($path, $encoded);
+
+        return $path;
     }
 }

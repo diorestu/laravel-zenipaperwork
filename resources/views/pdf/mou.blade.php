@@ -202,12 +202,21 @@
 
         .doc-heading-centered {
             text-align: center;
-            margin: 4px 0 14px 0;
+            margin: 4px 0 16px 0;
         }
 
         .doc-heading-centered .doc-title {
-            text-decoration: underline;
-            font-size: 17px;
+            font-size: 16px;
+            font-weight: 700;
+            color: #111111;
+            margin: 0 0 2px 0;
+        }
+
+        .doc-heading-centered .doc-number {
+            font-size: 12px;
+            font-weight: 700;
+            color: #111111;
+            margin: 0;
         }
 
         .footer-table {
@@ -344,10 +353,6 @@
         </header>
 
         <div class="mou-content">
-        <div class="doc-heading-centered">
-            <h1 class="doc-title">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
-            <div class="doc-number">No: {{ $mou->number }}</div>
-        </div>
     @else
         <!-- Existing Kop Surat (sama seperti Invoice & Penawaran) -->
         <table class="header-table">
@@ -396,6 +401,10 @@
 
         <div class="mou-content">
     @endif
+    <div class="doc-heading-centered">
+        <h1 class="doc-title">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
+        <div class="doc-number">No: {{ $mou->number }}</div>
+    </div>
     @if ($isEn)
         <table class="meta-table">
             <tr>

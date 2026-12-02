@@ -244,21 +244,35 @@ it('formats Indonesian terbilang numbers and agreement dates accurately', functi
         ->toBe('Selasa tanggal 24 (Dua Puluh Empat) bulan November tahun 2026 (Dua Ribu Dua Puluh Enam)');
 });
 
-it('validates fixed resolution for custom PDF header and footer images and renders MoU PDF', function () {
+it('force-resizes mismatched custom PDF header and footer images and renders MoU PDF', function () {
     Storage::fake('public');
     $user = mouTestUser();
     $client = Client::factory()->for($user->company)->create();
 
-    // Reject wrong resolution
+    // Upload mismatched dimensions: force-resize to exact required resolution
     $this->actingAs($user)
         ->put(route('settings.company.update'), [
             'name' => $user->company->name,
-            'pdf_header' => UploadedFile::fake()->image('bad-header.png', 800, 100),
-            'pdf_footer' => UploadedFile::fake()->image('bad-footer.png', 800, 100),
+            'pdf_header' => UploadedFile::fake()->image('small-header.png', 800, 100),
+            'pdf_footer' => UploadedFile::fake()->image('large-footer.jpg', 1600, 300),
         ])
-        ->assertSessionHasErrors(['pdf_header', 'pdf_footer']);
+        ->assertRedirect(route('settings.company'))
+        ->assertSessionHasNoErrors();
 
-    // Accept exact required resolution (1200x200 and 1200x120)
+    $user->company->refresh();
+    expect($user->company->pdf_header_path)->not->toBeNull();
+    expect($user->company->pdf_footer_path)->not->toBeNull();
+    Storage::disk('public')->assertExists($user->company->pdf_header_path);
+    Storage::disk('public')->assertExists($user->company->pdf_footer_path);
+
+    $resizedHeaderInfo = getimagesizefromstring(Storage::disk('public')->get($user->company->pdf_header_path));
+    $resizedFooterInfo = getimagesizefromstring(Storage::disk('public')->get($user->company->pdf_footer_path));
+    expect($resizedHeaderInfo[0])->toBe(Company::PDF_HEADER_WIDTH)
+        ->and($resizedHeaderInfo[1])->toBe(Company::PDF_HEADER_HEIGHT)
+        ->and($resizedFooterInfo[0])->toBe(Company::PDF_FOOTER_WIDTH)
+        ->and($resizedFooterInfo[1])->toBe(Company::PDF_FOOTER_HEIGHT);
+
+    // Upload exact required resolution (1200x200 and 1200x120)
     $this->actingAs($user)
         ->put(route('settings.company.update'), [
             'name' => $user->company->name,
@@ -719,13 +733,18 @@ it('allows editing and resetting MoU clauses and paragraphs after MoU creation',
     $this->actingAs($user)
         ->get(route('mous.show', $mou))
         ->assertOk()
-        ->assertSee('MAKSUD DAN TUJUAN');
+        ->assertSee('MAKSUD DAN TUJUAN')
+        ->assertSee('PERJANJIAN KERJASAMA')
+        ->assertSee('No: MOU/2026/CLAUSE-01');
 
     $html = view('pdf.mou', [
         'mou' => $mou->fresh(['company', 'client', 'quotation', 'bankAccount']),
     ])->render();
 
     expect($html)
+        ->toContain('<div class="doc-heading-centered">')
+        ->toContain('<h1 class="doc-title">PERJANJIAN KERJASAMA</h1>')
+        ->toContain('<div class="doc-number">No: MOU/2026/CLAUSE-01</div>')
         ->toContain('page-break-before: always;')
         ->toContain('page-break-inside: avoid;')
         ->toContain('<div class="closing-page closing-page-compact">');

@@ -98,7 +98,7 @@
                     <div class="pt-1">
                         <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Header PDF (Kop Surat)</span>
                         <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">
-                            Resolusi wajib: <strong>{{ \App\Models\Company::PDF_HEADER_WIDTH }} × {{ \App\Models\Company::PDF_HEADER_HEIGHT }} px</strong> (PNG/JPG, maks. 2 MB)
+                            Ukuran target: <strong>{{ \App\Models\Company::PDF_HEADER_WIDTH }} × {{ \App\Models\Company::PDF_HEADER_HEIGHT }} px</strong> (PNG/JPG, maks. 2 MB). Jika berbeda, otomatis di-resize saat disimpan.
                         </span>
                     </div>
                     <div class="space-y-2">
@@ -108,7 +108,7 @@
                             </template>
                             <div class="flex items-center justify-between gap-3">
                                 <span class="truncate text-xs font-medium text-gray-700 dark:text-gray-300" x-text="fileName || 'Pilih gambar Header ({{ \App\Models\Company::PDF_HEADER_WIDTH }} × {{ \App\Models\Company::PDF_HEADER_HEIGHT }} px)'"></span>
-                                <span x-show="dimText" class="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold" :class="dimValid ? 'bg-emerald-50 text-emerald-700' : 'bg-error-50 text-error-700'" x-text="dimText + (dimValid ? ' ✓' : ' (Harus {{ \App\Models\Company::PDF_HEADER_WIDTH }}×{{ \App\Models\Company::PDF_HEADER_HEIGHT }})')"></span>
+                                <span x-show="dimText" class="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold" :class="dimValid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'" x-text="dimText + (dimValid ? ' ✓' : ' → resize ke {{ \App\Models\Company::PDF_HEADER_WIDTH }}×{{ \App\Models\Company::PDF_HEADER_HEIGHT }}')"></span>
                             </div>
                             <input name="pdf_header" type="file" accept="image/png,image/jpeg" class="sr-only" @change="choose">
                         </label>
@@ -150,7 +150,7 @@
                     <div class="pt-1">
                         <span class="block text-sm font-medium text-gray-700 dark:text-gray-300">Footer PDF</span>
                         <span class="mt-0.5 block text-[11px] text-gray-500 dark:text-gray-400">
-                            Resolusi wajib: <strong>{{ \App\Models\Company::PDF_FOOTER_WIDTH }} × {{ \App\Models\Company::PDF_FOOTER_HEIGHT }} px</strong> (PNG/JPG, maks. 2 MB)
+                            Ukuran target: <strong>{{ \App\Models\Company::PDF_FOOTER_WIDTH }} × {{ \App\Models\Company::PDF_FOOTER_HEIGHT }} px</strong> (PNG/JPG, maks. 2 MB). Jika berbeda, otomatis di-resize saat disimpan.
                         </span>
                     </div>
                     <div class="space-y-2">
@@ -160,7 +160,7 @@
                             </template>
                             <div class="flex items-center justify-between gap-3">
                                 <span class="truncate text-xs font-medium text-gray-700 dark:text-gray-300" x-text="fileName || 'Pilih gambar Footer ({{ \App\Models\Company::PDF_FOOTER_WIDTH }} × {{ \App\Models\Company::PDF_FOOTER_HEIGHT }} px)'"></span>
-                                <span x-show="dimText" class="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold" :class="dimValid ? 'bg-emerald-50 text-emerald-700' : 'bg-error-50 text-error-700'" x-text="dimText + (dimValid ? ' ✓' : ' (Harus {{ \App\Models\Company::PDF_FOOTER_WIDTH }}×{{ \App\Models\Company::PDF_FOOTER_HEIGHT }})')"></span>
+                                <span x-show="dimText" class="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold" :class="dimValid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'" x-text="dimText + (dimValid ? ' ✓' : ' → resize ke {{ \App\Models\Company::PDF_FOOTER_WIDTH }}×{{ \App\Models\Company::PDF_FOOTER_HEIGHT }}')"></span>
                             </div>
                             <input name="pdf_footer" type="file" accept="image/png,image/jpeg" class="sr-only" @change="choose">
                         </label>
