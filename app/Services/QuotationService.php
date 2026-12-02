@@ -33,7 +33,11 @@ class QuotationService
 
             $number = ! empty($data['number'])
                 ? $data['number']
-                : 'QUO-'.now()->format('Ymd-His');
+                : ($user->company ? $user->company->generateNextQuotationNumber(\Carbon\Carbon::parse($data['issue_date'] ?? now()), true) : 'QUO-'.now()->format('Ymd-His'));
+
+            if (! empty($data['number']) && $user->company) {
+                $user->company->increment('quotation_next_number');
+            }
 
             $quotation = Quotation::create([
                 'company_id' => $user->company_id,

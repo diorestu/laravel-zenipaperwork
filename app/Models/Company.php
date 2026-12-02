@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\IndonesianFormatter;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -41,6 +42,14 @@ class Company extends Model
         'invoice_number_format',
         'invoice_number_padding',
         'invoice_next_number',
+        'quotation_number_prefix',
+        'quotation_number_format',
+        'quotation_number_padding',
+        'quotation_next_number',
+        'mou_number_prefix',
+        'mou_number_format',
+        'mou_number_padding',
+        'mou_next_number',
     ];
 
     protected function casts(): array
@@ -197,21 +206,28 @@ class Company extends Model
         return $this->hasMany(Mou::class);
     }
 
-    public function generateNextInvoiceNumber(?\Carbon\Carbon $date = null, bool $increment = false): string
+    public function generateNextDocumentNumber(string $type, ?\Carbon\Carbon $date = null, bool $increment = false): string
     {
+        $defaults = [
+            'invoice' => ['prefix' => 'INV', 'format' => '{PREFIX}/{YYYY}/{MM}/{NUMBER}'],
+            'quotation' => ['prefix' => 'QUO', 'format' => '{PREFIX}/{YYYY}/{MM}/{NUMBER}'],
+            'mou' => ['prefix' => 'MOU', 'format' => '{PREFIX}/{ROMAN}/{YYYY}/{NUMBER}'],
+        ];
+
+        $cfg = $defaults[$type] ?? $defaults['invoice'];
+        $prefixField = "{$type}_number_prefix";
+        $formatField = "{$type}_number_format";
+        $paddingField = "{$type}_number_padding";
+        $nextField = "{$type}_next_number";
+
         $date = $date ?? now();
-        $prefix = $this->invoice_number_prefix ?: 'INV';
-        $format = $this->invoice_number_format ?: '{PREFIX}/{YYYY}/{MM}/{NUMBER}';
-        $padding = max(1, (int) ($this->invoice_number_padding ?: 4));
-        $nextNumber = max(1, (int) ($this->invoice_next_number ?: 1));
+        $prefix = $this->{$prefixField} ?: $cfg['prefix'];
+        $format = $this->{$formatField} ?: $cfg['format'];
+        $padding = max(1, (int) ($this->{$paddingField} ?: 4));
+        $nextNumber = max(1, (int) ($this->{$nextField} ?: 1));
 
         $paddedNumber = str_pad((string) $nextNumber, $padding, '0', STR_PAD_LEFT);
-
-        $romanMonths = [
-            1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI',
-            7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
-        ];
-        $romanMonth = $romanMonths[$date->month] ?? (string) $date->month;
+        $romanMonth = IndonesianFormatter::romanMonth($date->month);
 
         $replacements = [
             '{PREFIX}' => $prefix,
@@ -228,9 +244,24 @@ class Company extends Model
         $generatedNumber = str_replace(array_keys($replacements), array_values($replacements), $format);
 
         if ($increment) {
-            $this->increment('invoice_next_number');
+            $this->increment($nextField);
         }
 
         return $generatedNumber;
+    }
+
+    public function generateNextInvoiceNumber(?\Carbon\Carbon $date = null, bool $increment = false): string
+    {
+        return $this->generateNextDocumentNumber('invoice', $date, $increment);
+    }
+
+    public function generateNextQuotationNumber(?\Carbon\Carbon $date = null, bool $increment = false): string
+    {
+        return $this->generateNextDocumentNumber('quotation', $date, $increment);
+    }
+
+    public function generateNextMouNumber(?\Carbon\Carbon $date = null, bool $increment = false): string
+    {
+        return $this->generateNextDocumentNumber('mou', $date, $increment);
     }
 }

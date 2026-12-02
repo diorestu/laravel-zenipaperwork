@@ -766,3 +766,78 @@ it('allows editing and resetting MoU clauses and paragraphs after MoU creation',
     $defaultPdfResponse->assertOk();
     expect($defaultPdfResponse->headers->get('content-type'))->toContain('application/pdf');
 });
+
+it('customizes quotation and MoU numbering templates and auto-generates sequential numbers', function () {
+    Carbon::setTestNow(Carbon::create(2026, 12, 2, 10, 0, 0));
+
+    $user = mouTestUser();
+    $client = Client::factory()->for($user->company)->create(['company_name' => 'PT Klien Nomor']);
+
+    $this->actingAs($user)
+        ->get(route('settings.company'))
+        ->assertOk()
+        ->assertSee('Quotation / Penawaran')
+        ->assertSee('MoU / Perjanjian')
+        ->assertSee('quotation_number_format', false)
+        ->assertSee('mou_number_format', false);
+
+    $this->actingAs($user)
+        ->put(route('settings.company.update'), [
+            'name' => $user->company->name,
+            'invoice_number_prefix' => 'INV',
+            'invoice_number_format' => '{PREFIX}/{YYYY}/{MM}/{NUMBER}',
+            'invoice_number_padding' => 4,
+            'invoice_next_number' => 1,
+            'quotation_number_prefix' => 'PNW',
+            'quotation_number_format' => '{PREFIX}/{ROMAN}/{YYYY}/{NUMBER}',
+            'quotation_number_padding' => 3,
+            'quotation_next_number' => 7,
+            'mou_number_prefix' => 'PKS',
+            'mou_number_format' => '{PREFIX}-{YYYY}{MM}-{NUMBER}',
+            'mou_number_padding' => 5,
+            'mou_next_number' => 12,
+        ])
+        ->assertRedirect(route('settings.company'));
+
+    // Auto-generate Quotation number from configured template
+    $this->actingAs($user)->post(route('quotations.store'), [
+        'client_id' => $client->id,
+        'number' => '',
+        'issue_date' => '2026-12-02',
+        'status' => 'sent',
+        'items' => [
+            ['description' => 'Jasa Konsultasi', 'quantity' => 1, 'unit_price' => 5000000],
+        ],
+    ]);
+
+    $quotation = Quotation::where('company_id', $user->company_id)->latest('id')->firstOrFail();
+    expect($quotation->number)->toBe('PNW/XII/2026/007');
+    expect($user->company->refresh()->quotation_next_number)->toBe(8);
+
+    // Auto-generate MoU number from configured template
+    $this->actingAs($user)->post(route('mous.store'), [
+        'quotation_id' => $quotation->id,
+        'client_id' => $client->id,
+        'number' => '',
+        'title' => 'Perjanjian Jasa Konsultasi',
+        'signing_location' => 'Jakarta',
+        'signing_date' => '2026-12-02',
+        'first_party_name' => 'Budi Santoso',
+        'first_party_position' => 'Direktur',
+        'first_party_company' => $user->company->name,
+        'second_party_name' => $client->name,
+        'second_party_position' => 'Direktur',
+        'second_party_company' => 'PT Klien Nomor',
+        'contract_value' => 5000000,
+        'billing_cycle' => 'one_time',
+        'billing_amount' => 5000000,
+        'start_date' => '2026-12-02',
+        'end_date' => '2027-01-02',
+    ]);
+
+    $mou = Mou::where('company_id', $user->company_id)->latest('id')->firstOrFail();
+    expect($mou->number)->toBe('PKS-202612-00012');
+    expect($user->company->refresh()->mou_next_number)->toBe(13);
+
+    Carbon::setTestNow();
+});

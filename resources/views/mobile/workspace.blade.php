@@ -375,7 +375,7 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">Nomor Invoice</label>
-                            <input type="text" name="number" value="INV-{{ now()->format('Ymd-His') }}" required class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                            <input type="text" name="number" value="{{ auth()->user()?->company?->generateNextInvoiceNumber() ?? 'INV-'.now()->format('Ymd-His') }}" required class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                         </div>
                         <div>
                             <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">Nama Klien</label>
@@ -589,7 +589,7 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">Nomor Penawaran</label>
-                            <input type="text" name="number" value="QUO-{{ now()->format('Ymd-His') }}" required class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                            <input type="text" name="number" value="{{ auth()->user()?->company?->generateNextQuotationNumber() ?? 'QUO-'.now()->format('Ymd-His') }}" required class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                         </div>
                         <div>
                             <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">Nama Klien</label>

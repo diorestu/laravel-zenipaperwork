@@ -41,6 +41,14 @@ class UpdateCompanyProfileRequest extends FormRequest
             'invoice_number_format' => ['nullable', 'string', 'max:100'],
             'invoice_number_padding' => ['nullable', 'integer', 'min:1', 'max:10'],
             'invoice_next_number' => ['nullable', 'integer', 'min:1'],
+            'quotation_number_prefix' => ['nullable', 'string', 'max:20'],
+            'quotation_number_format' => ['nullable', 'string', 'max:100'],
+            'quotation_number_padding' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'quotation_next_number' => ['nullable', 'integer', 'min:1'],
+            'mou_number_prefix' => ['nullable', 'string', 'max:20'],
+            'mou_number_format' => ['nullable', 'string', 'max:100'],
+            'mou_number_padding' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'mou_next_number' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

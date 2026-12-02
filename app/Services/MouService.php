@@ -16,29 +16,25 @@ use Illuminate\Support\Str;
 
 class MouService
 {
-    public function generateNumber(Company $company, ?Carbon $date = null): string
+    public function generateNumber(Company $company, ?Carbon $date = null, bool $increment = false): string
     {
         $date = $date ?? now();
-        $roman = IndonesianFormatter::romanMonth($date->month);
-        $year = $date->format('Y');
 
-        $slug = Str::upper(Str::slug(Str::limit($company->name, 10, ''), ''));
-        if ($slug === '') {
-            $slug = 'PAPERWORK';
-        }
-
-        $count = Mou::withTrashed()->where('company_id', $company->id)->count() + 1;
         do {
-            $padded = str_pad((string) $count, 4, '0', STR_PAD_LEFT);
-            $candidate = "MOU/{$padded}PKS/{$slug}/{$roman}/{$year}";
+            $candidate = $company->generateNextMouNumber($date, $increment);
             $exists = Mou::withTrashed()
                 ->where('company_id', $company->id)
                 ->where('number', $candidate)
                 ->exists();
-            $count++;
-        } while ($exists);
 
-        return $candidate;
+            if (! $exists) {
+                return $candidate;
+            }
+
+            if (! $increment) {
+                $company->increment('mou_next_number');
+            }
+        } while (true);
     }
 
     public function create(User $user, array $data): Mou
@@ -48,7 +44,11 @@ class MouService
             $signingDate = Carbon::parse($data['signing_date'] ?? now());
             $number = ! empty($data['number'])
                 ? trim((string) $data['number'])
-                : ($company ? $this->generateNumber($company, $signingDate) : 'MOU-'.now()->format('Ymd-His'));
+                : ($company ? $this->generateNumber($company, $signingDate, true) : 'MOU-'.now()->format('Ymd-His'));
+
+            if (! empty($data['number']) && $company) {
+                $company->increment('mou_next_number');
+            }
 
             $scopeItems = $this->normalizeScopeItems($data['scope_items'] ?? []);
             if ($scopeItems === [] && ! empty($data['quotation_id'])) {
