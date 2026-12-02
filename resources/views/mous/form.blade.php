@@ -12,6 +12,7 @@
             'id' => (string) $q->id,
             'number' => $q->number,
             'status' => $q->status,
+            'language' => $q->language ?? 'id',
             'total' => (float) $q->total,
             'client_id' => (string) $q->client_id,
             'client_name' => $q->client?->name ?? '',
@@ -69,6 +70,7 @@
         clients: @js($clientsPayload),
         selectedQuotationId: @js((string) $selectedQuotationId),
         selectedClientId: @js((string) $selectedClientId),
+        language: @js((string) old('language', $mou?->language ?? $prefillQuotation?->language ?? 'id')),
         number: @js((string) old('number', $mou?->number ?? '')),
         title: @js((string) old('title', $mou?->title ?? 'Kerjasama Penyedia Jasa Laporan Keuangan & Perpajakan')),
         attachmentRef: @js((string) old('attachment_ref', $mou?->attachment_ref ?? $prefillQuotation?->number ?? '')),
@@ -119,6 +121,7 @@
             this.secondNib = q.client_nib || '';
             this.secondAddress = q.client_address || '';
             this.attachmentRef = q.number;
+            this.language = q.language || 'id';
             this.contractValue = Number(q.total) || 0;
             if (q.scope_items && q.scope_items.length > 0) {
                 this.scopeItems = [...q.scope_items];
@@ -250,6 +253,18 @@
         },
         fmtMoney(v) {
             return new Intl.NumberFormat('id-ID').format(Math.round(Number(v) || 0));
+        },
+        parseMoneyInput(raw) {
+            const digits = String(raw ?? '').replace(/[^0-9]/g, '');
+            return digits === '' ? 0 : parseInt(digits, 10);
+        },
+        parseIntClamp(raw, min, max, fallback) {
+            const digits = String(raw ?? '').replace(/[^0-9]/g, '');
+            if (digits === '') return fallback;
+            let val = parseInt(digits, 10);
+            if (min !== null && val < min) val = min;
+            if (max !== null && val > max) val = max;
+            return val;
         }
     }"
 >
@@ -327,6 +342,13 @@
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Tanggal Perjanjian <span class="text-error-500">*</span></label>
                     <input type="date" name="signing_date" value="{{ old('signing_date', optional($mou?->signing_date)->format('Y-m-d') ?? now()->toDateString()) }}" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Bahasa Dokumen (MoU &amp; Invoice)</label>
+                <select name="language" x-model="language" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <option value="id">Bahasa Indonesia (ID)</option>
+                    <option value="en">English (EN)</option>
+                </select>
             </div>
         </div>
     </div>
@@ -432,13 +454,34 @@
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Berapa Kali Pembayaran</label>
                 <div class="flex gap-1.5">
-                    <input type="number" min="1" max="240" x-model.number="paymentCount" @change="billingCycle = 'custom'; buildSchedulesByCount(paymentCount)" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <input
+                        type="text"
+                        inputmode="numeric"
+                        data-numeric-input
+                        data-min="1"
+                        data-max="240"
+                        :value="paymentCount"
+                        @input="paymentCount = parseIntClamp($event.target.value, 1, 240, 1)"
+                        @change="paymentCount = parseIntClamp($event.target.value, 1, 240, 1); $event.target.value = paymentCount; billingCycle = 'custom'; buildSchedulesByCount(paymentCount)"
+                        class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-right dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                    >
                     <button type="button" @click="billingCycle = 'custom'; buildSchedulesByCount(paymentCount)" class="shrink-0 rounded-md border border-gray-300 px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300" title="Buat jadwal sesuai jumlah periode">Set</button>
                 </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Default Expired (Hari)</label>
-                <input type="number" name="payment_due_days" min="0" max="365" x-model.number="paymentDueDays" @change="generateSchedulesFromCycle()" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <input
+                    type="text"
+                    name="payment_due_days"
+                    inputmode="numeric"
+                    data-numeric-input
+                    data-min="0"
+                    data-max="365"
+                    :value="paymentDueDays"
+                    @input="paymentDueDays = parseIntClamp($event.target.value, 0, 365, 0)"
+                    @change="paymentDueDays = parseIntClamp($event.target.value, 0, 365, 0); $event.target.value = paymentDueDays; generateSchedulesFromCycle()"
+                    class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-right dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                >
             </div>
         </div>
 
@@ -446,7 +489,19 @@
             <div>
                 <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Total Nilai Kontrak (Rp) <span class="text-error-500">*</span></label>
                 <div class="flex gap-2">
-                    <input type="number" step="0.01" min="0" name="contract_value" x-model.number="contractValue" @input="splitEvenly()" required class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <div class="relative flex-1">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-gray-500">Rp</span>
+                        <input type="hidden" name="contract_value" :value="contractValue">
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            :value="fmtMoney(contractValue)"
+                            @input="contractValue = parseMoneyInput($event.target.value); $event.target.value = fmtMoney(contractValue); splitEvenly()"
+                            @blur="$event.target.value = fmtMoney(contractValue)"
+                            required
+                            class="w-full rounded-md border border-gray-300 bg-white pl-9 pr-3 py-2 text-sm text-right font-medium dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                        >
+                    </div>
                     <button type="button" @click="splitEvenly()" class="shrink-0 rounded-md border border-gray-300 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">Bagi Rata</button>
                 </div>
             </div>
@@ -495,7 +550,19 @@
                                     <input type="date" :name="'payment_schedules[' + idx + '][due_date]'" x-model="row.due_date" required class="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                                 </td>
                                 <td class="px-3 py-2">
-                                    <input type="number" step="0.01" min="0" :name="'payment_schedules[' + idx + '][amount]'" x-model.number="row.amount" @input="syncBillingAmount()" required class="w-full rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-right font-medium dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                    <div class="relative">
+                                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2 text-[11px] font-semibold text-gray-500">Rp</span>
+                                        <input type="hidden" :name="'payment_schedules[' + idx + '][amount]'" :value="row.amount">
+                                        <input
+                                            type="text"
+                                            inputmode="numeric"
+                                            :value="fmtMoney(row.amount)"
+                                            @input="row.amount = parseMoneyInput($event.target.value); $event.target.value = fmtMoney(row.amount); syncBillingAmount()"
+                                            @blur="$event.target.value = fmtMoney(row.amount)"
+                                            required
+                                            class="w-full rounded border border-gray-300 bg-white pl-7 pr-2.5 py-1.5 text-xs text-right font-medium dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                                        >
+                                    </div>
                                 </td>
                                 <td class="px-3 py-2 text-center">
                                     <button type="button" @click="removeScheduleRow(idx)" x-show="schedules.length > 1" class="text-gray-400 hover:text-error-600" title="Hapus periode">
@@ -552,19 +619,22 @@
         <div class="grid gap-3 sm:grid-cols-4">
             <div>
                 <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Hari Kerja / Bulan (Pasal 4)</label>
-                <input type="number" name="work_days_per_month" min="1" max="31" value="{{ old('work_days_per_month', $mou?->work_days_per_month ?? 30) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <input type="text" name="work_days_per_month" inputmode="numeric" data-numeric-input data-min="1" data-max="31" value="{{ old('work_days_per_month', $mou?->work_days_per_month ?? 30) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-right dark:border-gray-700 dark:bg-gray-900 dark:text-white">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Pemberitahuan Perpanjangan (Hari)</label>
-                <input type="number" name="renewal_notice_days" min="1" max="365" value="{{ old('renewal_notice_days', $mou?->renewal_notice_days ?? 30) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <input type="text" name="renewal_notice_days" inputmode="numeric" data-numeric-input data-min="1" data-max="365" value="{{ old('renewal_notice_days', $mou?->renewal_notice_days ?? 30) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-right dark:border-gray-700 dark:bg-gray-900 dark:text-white">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Non-Solicitation (Tahun)</label>
-                <input type="number" name="non_solicitation_years" min="0" max="20" value="{{ old('non_solicitation_years', $mou?->non_solicitation_years ?? 2) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <input type="text" name="non_solicitation_years" inputmode="numeric" data-numeric-input data-min="0" data-max="20" value="{{ old('non_solicitation_years', $mou?->non_solicitation_years ?? 2) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-right dark:border-gray-700 dark:bg-gray-900 dark:text-white">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Denda Non-Solicitation (Rp)</label>
-                <input type="number" name="non_solicitation_penalty" min="0" step="1" value="{{ old('non_solicitation_penalty', (int) ($mou?->non_solicitation_penalty ?? 100000000)) }}" class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-gray-500">Rp</span>
+                    <input type="text" name="non_solicitation_penalty" inputmode="numeric" data-money-input data-allow-zero="true" value="{{ old('non_solicitation_penalty', (int) ($mou?->non_solicitation_penalty ?? 100000000)) }}" class="w-full rounded-md border border-gray-300 bg-white pl-9 pr-3 py-2 text-sm text-right dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                </div>
             </div>
         </div>
 

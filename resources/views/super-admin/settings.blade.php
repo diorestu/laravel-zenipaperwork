@@ -161,7 +161,7 @@
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Paket Basic (Rp/bulan)</label>
                     <div class="relative">
                         <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-xs text-gray-500 font-semibold">Rp</span>
-                        <input type="number" name="plan_price_starter" value="{{ old('plan_price_starter', $priceStarter) }}" min="0" step="1000" class="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-xs font-bold text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-800 dark:bg-gray-800 dark:text-white">
+                        <input type="text" inputmode="numeric" data-money-input data-allow-zero="true" name="plan_price_starter" value="{{ old('plan_price_starter', (int) $priceStarter) }}" class="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-xs font-bold text-right text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-800 dark:bg-gray-800 dark:text-white">
                     </div>
                 </div>
 
@@ -169,7 +169,7 @@
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Paket Plus (Rp/bulan)</label>
                     <div class="relative">
                         <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-xs text-gray-500 font-semibold">Rp</span>
-                        <input type="number" name="plan_price_business" value="{{ old('plan_price_business', $priceBusiness) }}" min="0" step="1000" class="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-xs font-bold text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-800 dark:bg-gray-800 dark:text-white">
+                        <input type="text" inputmode="numeric" data-money-input data-allow-zero="true" name="plan_price_business" value="{{ old('plan_price_business', (int) $priceBusiness) }}" class="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-xs font-bold text-right text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-800 dark:bg-gray-800 dark:text-white">
                     </div>
                 </div>
 
@@ -177,7 +177,7 @@
                     <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Paket Enterprise (Rp/bulan)</label>
                     <div class="relative">
                         <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-xs text-gray-500 font-semibold">Rp</span>
-                        <input type="number" name="plan_price_enterprise" value="{{ old('plan_price_enterprise', $priceEnterprise) }}" min="0" step="1000" class="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-xs font-bold text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-800 dark:bg-gray-800 dark:text-white">
+                        <input type="text" inputmode="numeric" data-money-input data-allow-zero="true" name="plan_price_enterprise" value="{{ old('plan_price_enterprise', (int) $priceEnterprise) }}" class="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-xs font-bold text-right text-gray-900 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-800 dark:bg-gray-800 dark:text-white">
                     </div>
                 </div>
             </div>

@@ -19,7 +19,7 @@ class Invoice extends Model
 
     protected $fillable = [
         'company_id', 'client_id', 'quotation_id', 'mou_id', 'mou_period_number', 'mou_period_start', 'mou_period_end', 'number', 'public_token',
-        'issue_date', 'due_date', 'sent_at', 'last_reminder_at', 'status', 'invoice_type',
+        'issue_date', 'due_date', 'sent_at', 'last_reminder_at', 'status', 'language', 'invoice_type',
         'subtotal', 'tax_rate', 'tax_total', 'pph_rate', 'pph_amount', 'custom_taxes',
         'discount_type', 'discount_rate', 'discount_amount',
         'total', 'down_payment_amount', 'expense_total', 'profit_total',

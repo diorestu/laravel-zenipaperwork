@@ -301,14 +301,15 @@
                         <label class="grid gap-2 sm:grid-cols-[30%_1fr] sm:items-start">
                             <span class="pt-2 text-sm font-medium text-gray-700 dark:text-gray-300">Jumlah Pembayaran</span>
                             <span class="block">
+                                <input type="hidden" name="amount" :value="amount">
                                 <input
-                                    name="amount"
-                                    type="number"
-                                    step="0.01"
-                                    x-model="amount"
+                                    type="text"
+                                    inputmode="numeric"
+                                    :value="new Intl.NumberFormat('id-ID').format(Math.round(Number(amount) || 0))"
+                                    @input="if (!hasTerms) { const raw = String($event.target.value).replace(/[^0-9]/g, ''); amount = raw ? parseInt(raw, 10) : 0; $event.target.value = raw ? new Intl.NumberFormat('id-ID').format(amount) : ''; }"
                                     :readonly="hasTerms"
                                     placeholder="Jumlah Pembayaran"
-                                    class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none read-only:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-gray-500 dark:read-only:bg-white/[0.03]">
+                                    class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-right text-sm text-gray-800 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none read-only:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-gray-500 dark:read-only:bg-white/[0.03]">
                                 @error('amount')<span class="mt-1 block text-xs text-error-600">{{ $message }}</span>@enderror
                             </span>
                         </label>

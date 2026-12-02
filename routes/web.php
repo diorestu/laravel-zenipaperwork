@@ -87,6 +87,9 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/mous/bulk-delete', [MouController::class, 'bulkDestroy'])->name('mous.bulk-delete');
         Route::resource('mous', MouController::class);
+        Route::get('/mous/{mou}/clauses', [MouController::class, 'editClauses'])->name('mous.clauses.edit');
+        Route::put('/mous/{mou}/clauses', [MouController::class, 'updateClauses'])->name('mous.clauses.update');
+        Route::post('/mous/{mou}/clauses/reset', [MouController::class, 'resetClauses'])->name('mous.clauses.reset');
         Route::patch('/mous/{mou}/status', [MouController::class, 'status'])->name('mous.status');
         Route::post('/mous/{mou}/generate-invoice', [MouController::class, 'generateInvoice'])->name('mous.generate-invoice');
         Route::get('/mous/{mou}/pdf', [MouController::class, 'pdf'])->name('mous.pdf');

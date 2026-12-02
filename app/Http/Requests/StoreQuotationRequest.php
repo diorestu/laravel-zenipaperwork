@@ -22,6 +22,7 @@ class StoreQuotationRequest extends FormRequest
             'issue_date' => ['required', 'date'],
             'valid_until' => ['nullable', 'date', 'after_or_equal:issue_date'],
             'status' => ['nullable', Rule::in(['draft', 'sent', 'approved', 'rejected', 'converted'])],
+            'language' => ['nullable', Rule::in(['id', 'en'])],
             'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'custom_taxes' => ['nullable', 'array', 'max:10'],
             'custom_taxes.*.name' => ['nullable', 'string', 'max:100'],

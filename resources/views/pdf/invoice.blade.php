@@ -292,6 +292,7 @@
     @endif
 
     @php
+        $isEn = ($invoice->language ?? 'id') === 'en';
         $customHeaderPath = ($invoice->company?->pdf_header_path && file_exists(storage_path('app/public/' . $invoice->company->pdf_header_path)))
             ? storage_path('app/public/' . $invoice->company->pdf_header_path)
             : null;
@@ -334,25 +335,31 @@
             
             <!-- Right: Doc Title & Metadata -->
             <td class="text-right" style="width: 280px;">
-                <h1 class="doc-title">{{ $invoice->invoice_type === 'down_payment' ? 'INVOICE UANG MUKA (DP)' : ($invoice->invoice_type === 'settlement' ? 'INVOICE PELUNASAN' : 'INVOICE TAGIHAN') }}</h1>
+                <h1 class="doc-title">
+                    {{ $invoice->invoice_type === 'down_payment'
+                        ? ($isEn ? 'DOWN PAYMENT INVOICE' : 'INVOICE UANG MUKA (DP)')
+                        : ($invoice->invoice_type === 'settlement'
+                            ? ($isEn ? 'SETTLEMENT INVOICE' : 'INVOICE PELUNASAN')
+                            : ($isEn ? 'INVOICE' : 'INVOICE TAGIHAN')) }}
+                </h1>
                 <div class="doc-number">{{ $invoice->number }}</div>
 
                 @if ($invoice->parentInvoice)
                     <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 6px 10px; border-radius: 6px; margin: 6px 0; font-size: 10px; color: #166534; text-align: right;">
-                        <strong>Ref Invoice DP:</strong> {{ $invoice->parentInvoice->number }} (Rp {{ number_format((float) $invoice->parentInvoice->total, 0, ',', '.') }})
+                        <strong>{{ $isEn ? 'DP Invoice Ref:' : 'Ref Invoice DP:' }}</strong> {{ $invoice->parentInvoice->number }} (Rp {{ number_format((float) $invoice->parentInvoice->total, 0, ',', '.') }})
                     </div>
                 @endif
                 
                 <table style="width: 100%; border-collapse: collapse;">
                     <tr>
-                        <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Tanggal:</td>
+                        <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">{{ $isEn ? 'Date:' : 'Tanggal:' }}</td>
                         <td class="text-right metadata-value" style="padding: 2px 0; width: 120px; font-size: 11px;">
                             <x-date-display :date="$invoice->issue_date" />
                         </td>
                     </tr>
                     @if ($invoice->due_date)
                         <tr>
-                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Jatuh Tempo:</td>
+                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">{{ $isEn ? 'Due Date:' : 'Jatuh Tempo:' }}</td>
                             <td class="text-right metadata-value" style="padding: 2px 0; font-size: 11px;">
                                 <x-date-display :date="$invoice->due_date" />
                             </td>
@@ -367,7 +374,7 @@
     <table class="client-table">
         <tr>
             <td>
-                <div class="section-title">Ditujukan Kepada</div>
+                <div class="section-title">{{ $isEn ? 'Billed To' : 'Ditujukan Kepada' }}</div>
                 <h4 class="client-name">{{ $invoice->client->name }}</h4>
                 @if ($invoice->client->company_name)
                     <div class="client-company">{{ $invoice->client->company_name }}</div>
@@ -390,7 +397,7 @@
             <tr>
                 <th style="text-align: left;">Item</th>
                 <th class="text-right" style="width: 50px;">Qty</th>
-                <th class="text-right" style="width: 100px;">Harga</th>
+                <th class="text-right" style="width: 100px;">{{ $isEn ? 'Price' : 'Harga' }}</th>
                 <th class="text-right" style="width: 110px;">Total</th>
             </tr>
         </thead>
@@ -455,13 +462,13 @@
 
     @if ($invoice->paymentTerms->isNotEmpty())
         <div class="terms-container">
-            <div class="terms-title">Termin Pembayaran</div>
+            <div class="terms-title">{{ $isEn ? 'Payment Terms' : 'Termin Pembayaran' }}</div>
             <table class="terms-table">
                 <thead>
                     <tr>
-                        <th style="text-align: left;">Termin</th>
-                        <th style="text-align: left; width: 120px;">Jatuh Tempo</th>
-                        <th class="text-right" style="width: 130px;">Nominal</th>
+                        <th style="text-align: left;">{{ $isEn ? 'Term' : 'Termin' }}</th>
+                        <th style="text-align: left; width: 120px;">{{ $isEn ? 'Due Date' : 'Jatuh Tempo' }}</th>
+                        <th class="text-right" style="width: 130px;">{{ $isEn ? 'Amount' : 'Nominal' }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -469,7 +476,7 @@
                         <tr>
                             <td>
                                 <div class="term-label">{{ $term->label }}</div>
-                                <div class="term-note">Termin {{ $term->term_number }}</div>
+                                <div class="term-note">{{ $isEn ? 'Term' : 'Termin' }} {{ $term->term_number }}</div>
                             </td>
                             <td>{{ $term->due_date ? $term->due_date->format('d M Y') : '-' }}</td>
                             <td class="text-right item-line-total"><x-money :amount="$term->amount" /></td>
@@ -489,21 +496,24 @@
                     $notes = trim((string) $invoice->notes);
                     $selectedBank = $invoice->bankAccount;
 
+                    $bankHeader = $isEn ? 'Payment can be transferred to the following account:' : 'Pembayaran dapat ditransfer melalui rekening berikut:';
+                    $bankAcLabel = $isEn ? 'a/c' : 'a/n';
+
                     if ($selectedBank) {
-                        $singleBankText = "- {$selectedBank->bank_name} a/n {$selectedBank->account_name} ({$selectedBank->account_number})";
-                        if (preg_match('/Pembayaran dapat ditransfer melalui rekening berikut:[\s\S]*?(?=\n\n|\r\n\r\n|$)/i', $notes, $matches)) {
-                            $notes = str_replace($matches[0], "Pembayaran dapat ditransfer melalui rekening berikut:\n" . $singleBankText, $notes);
+                        $singleBankText = "- {$selectedBank->bank_name} {$bankAcLabel} {$selectedBank->account_name} ({$selectedBank->account_number})";
+                        if (preg_match('/(?:Pembayaran dapat ditransfer melalui rekening berikut:|Payment can be transferred to the following account:)[\s\S]*?(?=\n\n|\r\n\r\n|$)/i', $notes, $matches)) {
+                            $notes = str_replace($matches[0], $bankHeader . "\n" . $singleBankText, $notes);
                         } elseif (!str_contains($notes, $selectedBank->account_number)) {
-                            $notes .= ($notes !== '' ? "\n\n" : '') . "Pembayaran dapat ditransfer melalui rekening berikut:\n" . $singleBankText;
+                            $notes .= ($notes !== '' ? "\n\n" : '') . $bankHeader . "\n" . $singleBankText;
                         }
                     } else {
-                        $hasBankInNotes = preg_match('/(?:rekening|transfer|a\/n\s+[^\n]+|\d{5,})/i', $notes);
+                        $hasBankInNotes = preg_match('/(?:rekening|transfer|a\/n\s+[^\n]+|a\/c\s+[^\n]+|\d{5,})/i', $notes);
                         if (!$hasBankInNotes) {
                             $bankAccounts = $invoice->company?->bankAccounts ?? collect();
                             if ($bankAccounts->isNotEmpty()) {
-                                $notes .= ($notes !== '' ? "\n\n" : '') . "Pembayaran dapat ditransfer melalui rekening berikut:\n";
+                                $notes .= ($notes !== '' ? "\n\n" : '') . $bankHeader . "\n";
                                 foreach ($bankAccounts as $account) {
-                                    $notes .= "- {$account->bank_name} a/n {$account->account_name} ({$account->account_number})\n";
+                                    $notes .= "- {$account->bank_name} {$bankAcLabel} {$account->account_name} ({$account->account_number})\n";
                                 }
                             }
                         }
@@ -513,7 +523,7 @@
 
                 @if ($notes !== '')
                     <div class="notes-container">
-                        <div class="notes-title">Catatan</div>
+                        <div class="notes-title">{{ $isEn ? 'Notes' : 'Catatan' }}</div>
                         <div class="notes-content">{!! nl2br(e($notes)) !!}</div>
                     </div>
                 @endif
@@ -528,7 +538,7 @@
                     </tr>
                     @if ((float) $invoice->discount_amount > 0)
                         <tr>
-                            <td class="totals-label">Diskon {{ $invoice->discount_type === 'percentage' && $invoice->discount_rate > 0 ? '('.(float)$invoice->discount_rate.'%)' : '' }}</td>
+                            <td class="totals-label">{{ $isEn ? 'Discount' : 'Diskon' }} {{ $invoice->discount_type === 'percentage' && $invoice->discount_rate > 0 ? '('.(float)$invoice->discount_rate.'%)' : '' }}</td>
                             <td class="totals-val">(<x-money :amount="$invoice->discount_amount" />)</td>
                         </tr>
                     @endif
@@ -548,30 +558,30 @@
                     @endforeach
                     @if ((float) $invoice->down_payment_amount > 0)
                         <tr>
-                            <td class="totals-label">Uang Muka (DP)</td>
+                            <td class="totals-label">{{ $isEn ? 'Down Payment (DP)' : 'Uang Muka (DP)' }}</td>
                             <td class="totals-val"><x-money :amount="$invoice->down_payment_amount" /></td>
                         </tr>
                     @endif
                     
                     <tr class="totals-grand">
-                        <td class="totals-label">Total Tagihan</td>
+                        <td class="totals-label">{{ $isEn ? 'Total Amount' : 'Total Tagihan' }}</td>
                         <td class="totals-val"><x-money :amount="$invoice->total" /></td>
                     </tr>
                     
                     <tr>
-                        <td class="totals-label">Total Terbayar</td>
+                        <td class="totals-label">{{ $isEn ? 'Amount Paid' : 'Total Terbayar' }}</td>
                         <td class="totals-val" style="color: #16a34a;"><x-money :amount="$invoice->amount_paid" /></td>
                     </tr>
 
                     @if ((float) $invoice->credit_note_total > 0)
                         <tr>
-                            <td class="totals-label">Nota Kredit</td>
+                            <td class="totals-label">{{ $isEn ? 'Credit Note' : 'Nota Kredit' }}</td>
                             <td class="totals-val" style="color: #4f46e5;"><x-money :amount="$invoice->credit_note_total" /></td>
                         </tr>
                     @endif
                     
                     <tr class="totals-balance">
-                        <td class="totals-label">Sisa Tagihan</td>
+                        <td class="totals-label">{{ $isEn ? 'Balance Due' : 'Sisa Tagihan' }}</td>
                         <td class="totals-val"><x-money :amount="$invoice->balance_due" /></td>
                     </tr>
                 </table>

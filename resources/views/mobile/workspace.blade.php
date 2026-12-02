@@ -878,7 +878,7 @@
 
                     <div>
                         <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">Nominal (Rp)</label>
-                        <input type="number" step="0.01" min="0" name="amount" required placeholder="Contoh: 150000" class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                        <input type="text" inputmode="numeric" data-money-input name="amount" required placeholder="150.000" class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-right text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     </div>
 
                     <div>

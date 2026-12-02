@@ -90,6 +90,64 @@ class IndonesianFormatter
         return "{$hari} tanggal {$tgl} ({$tglTerbilang}) bulan {$bulan} tahun {$tahun} ({$tahunTerbilang})";
     }
 
+    public static function englishNumberWords(int|float $number): string
+    {
+        $n = (int) round(abs($number));
+
+        if ($n === 0) {
+            return 'Zero';
+        }
+
+        return trim(self::convertIntegerEnglish($n));
+    }
+
+    public static function englishRupiahWords(int|float $amount): string
+    {
+        return self::englishNumberWords($amount) . ' Rupiah';
+    }
+
+    public static function englishLongDate(CarbonInterface $date): string
+    {
+        return $date->copy()->locale('en')->isoFormat('MMMM D, YYYY');
+    }
+
+    public static function englishAgreementDate(CarbonInterface $date): string
+    {
+        return $date->copy()->locale('en')->isoFormat('dddd, MMMM D, YYYY');
+    }
+
+    private static function convertIntegerEnglish(int $n): string
+    {
+        $ones = [
+            '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+            'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+            'Seventeen', 'Eighteen', 'Nineteen',
+        ];
+        $tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+        if ($n < 20) {
+            return $ones[$n];
+        }
+        if ($n < 100) {
+            $rem = $n % 10;
+            return $tens[intdiv($n, 10)] . ($rem > 0 ? '-' . $ones[$rem] : '');
+        }
+        if ($n < 1000) {
+            return trim($ones[intdiv($n, 100)] . ' Hundred ' . self::convertIntegerEnglish($n % 100));
+        }
+        if ($n < 1_000_000) {
+            return trim(self::convertIntegerEnglish(intdiv($n, 1000)) . ' Thousand ' . self::convertIntegerEnglish($n % 1000));
+        }
+        if ($n < 1_000_000_000) {
+            return trim(self::convertIntegerEnglish(intdiv($n, 1_000_000)) . ' Million ' . self::convertIntegerEnglish($n % 1_000_000));
+        }
+        if ($n < 1_000_000_000_000) {
+            return trim(self::convertIntegerEnglish(intdiv($n, 1_000_000_000)) . ' Billion ' . self::convertIntegerEnglish($n % 1_000_000_000));
+        }
+
+        return trim(self::convertIntegerEnglish(intdiv($n, 1_000_000_000_000)) . ' Trillion ' . self::convertIntegerEnglish($n % 1_000_000_000_000));
+    }
+
     private static function convertInteger(int $n): string
     {
         if ($n < 12) {

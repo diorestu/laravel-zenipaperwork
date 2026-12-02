@@ -1,4 +1,4 @@
-@props(['status'])
+@props(['status', 'lang' => 'id'])
 @php
     $classes = [
         'paid' => 'bg-success-50 text-success-700 border-success-200',
@@ -17,9 +17,8 @@
         'completed' => 'bg-success-50 text-success-700 border-success-200',
         'cancelled' => 'bg-gray-100 text-gray-500 border-gray-200',
     ][$status] ?? 'bg-gray-50 text-gray-700 border-gray-200';
-@endphp
-@php
-    $labels = [
+
+    $labelsId = [
         'paid' => 'Lunas',
         'partial' => 'Sebagian',
         'approved' => 'Disetujui',
@@ -38,5 +37,27 @@
         'active' => 'Aktif',
         'inactive' => 'Nonaktif',
     ];
+
+    $labelsEn = [
+        'paid' => 'Paid',
+        'partial' => 'Partial',
+        'approved' => 'Approved',
+        'rejected' => 'Rejected',
+        'pending' => 'Pending',
+        'confirmed' => 'Active',
+        'stopped' => 'Stopped',
+        'overdue' => 'Overdue',
+        'void' => 'Void',
+        'draft' => 'Draft',
+        'sent' => 'Sent',
+        'applied' => 'Applied',
+        'converted' => 'Converted',
+        'completed' => 'Completed',
+        'cancelled' => 'Cancelled',
+        'active' => 'Active',
+        'inactive' => 'Inactive',
+    ];
+
+    $labels = $lang === 'en' ? $labelsEn : $labelsId;
 @endphp
 <span class="inline-flex rounded-full border px-2 py-1 text-xs font-medium {{ $classes }}">{{ $labels[$status] ?? str($status)->headline() }}</span>

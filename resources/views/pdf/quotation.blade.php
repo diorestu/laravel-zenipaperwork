@@ -247,6 +247,7 @@
     @endif
 
     @php
+        $isEn = ($quotation->language ?? 'id') === 'en';
         $customHeaderPath = ($quotation->company?->pdf_header_path && file_exists(storage_path('app/public/' . $quotation->company->pdf_header_path)))
             ? storage_path('app/public/' . $quotation->company->pdf_header_path)
             : null;
@@ -289,19 +290,19 @@
             
             <!-- Right: Doc Title & Metadata -->
             <td class="text-right" style="width: 280px;">
-                <h1 class="doc-title">SURAT PENAWARAN</h1>
+                <h1 class="doc-title">{{ $isEn ? 'QUOTATION' : 'SURAT PENAWARAN' }}</h1>
                 <div class="doc-number">{{ $quotation->number }}</div>
                 
                 <table style="width: 100%; border-collapse: collapse;">
                     <tr>
-                        <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Tanggal:</td>
+                        <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">{{ $isEn ? 'Date:' : 'Tanggal:' }}</td>
                         <td class="text-right metadata-value" style="padding: 2px 0; width: 120px; font-size: 11px;">
                             <x-date-display :date="$quotation->issue_date" />
                         </td>
                     </tr>
                     @if ($quotation->valid_until)
                         <tr>
-                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Berlaku Hingga:</td>
+                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">{{ $isEn ? 'Valid Until:' : 'Berlaku Hingga:' }}</td>
                             <td class="text-right metadata-value" style="padding: 2px 0; font-size: 11px;">
                                 <x-date-display :date="$quotation->valid_until" />
                             </td>
@@ -316,7 +317,7 @@
     <table class="client-table">
         <tr>
             <td>
-                <div class="section-title">Ditujukan Kepada</div>
+                <div class="section-title">{{ $isEn ? 'Prepared For' : 'Ditujukan Kepada' }}</div>
                 <h4 class="client-name">{{ $quotation->client->name }}</h4>
                 @if ($quotation->client->company_name)
                     <div class="client-company">{{ $quotation->client->company_name }}</div>
@@ -339,7 +340,7 @@
             <tr>
                 <th style="text-align: left;">Item</th>
                 <th class="text-right" style="width: 50px;">Qty</th>
-                <th class="text-right" style="width: 100px;">Harga</th>
+                <th class="text-right" style="width: 100px;">{{ $isEn ? 'Price' : 'Harga' }}</th>
                 <th class="text-right" style="width: 110px;">Total</th>
             </tr>
         </thead>
@@ -404,13 +405,13 @@
     <!-- Payment Terms Table (if present) -->
     @if ($quotation->paymentTerms->isNotEmpty())
         <div style="margin-top: 15px; margin-bottom: 15px;">
-            <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #111111; margin-bottom: 6px;">Termin Pembayaran</div>
+            <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #111111; margin-bottom: 6px;">{{ $isEn ? 'Payment Terms' : 'Termin Pembayaran' }}</div>
             <table class="items-table">
                 <thead>
                     <tr>
-                        <th style="text-align: left;">Termin</th>
-                        <th style="text-align: left; width: 120px;">Jatuh Tempo</th>
-                        <th class="text-right" style="width: 130px;">Nominal</th>
+                        <th style="text-align: left;">{{ $isEn ? 'Term' : 'Termin' }}</th>
+                        <th style="text-align: left; width: 120px;">{{ $isEn ? 'Due Date' : 'Jatuh Tempo' }}</th>
+                        <th class="text-right" style="width: 130px;">{{ $isEn ? 'Amount' : 'Nominal' }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -418,7 +419,7 @@
                         <tr>
                             <td>
                                 <div class="term-label" style="font-weight: 600;">{{ $term->label }}</div>
-                                <div class="term-note" style="font-size: 10px; color: #6b7280;">Termin {{ $term->term_number }}</div>
+                                <div class="term-note" style="font-size: 10px; color: #6b7280;">{{ $isEn ? 'Term' : 'Termin' }} {{ $term->term_number }}</div>
                             </td>
                             <td>{{ $term->due_date ? $term->due_date->format('d M Y') : '-' }}</td>
                             <td class="text-right item-line-total"><x-money :amount="$term->amount" /></td>
@@ -436,7 +437,7 @@
             <td>
                 @if ($quotation->notes)
                     <div class="notes-container">
-                        <div class="notes-title">Catatan</div>
+                        <div class="notes-title">{{ $isEn ? 'Notes' : 'Catatan' }}</div>
                         <div class="notes-content">{!! nl2br(e($quotation->notes)) !!}</div>
                     </div>
                 @endif
@@ -451,7 +452,7 @@
                     </tr>
                     @if ((float) $quotation->discount_amount > 0)
                         <tr>
-                            <td class="totals-label">Diskon {{ $quotation->discount_type === 'percentage' && $quotation->discount_rate > 0 ? '('.(float)$quotation->discount_rate.'%)' : '' }}</td>
+                            <td class="totals-label">{{ $isEn ? 'Discount' : 'Diskon' }} {{ $quotation->discount_type === 'percentage' && $quotation->discount_rate > 0 ? '('.(float)$quotation->discount_rate.'%)' : '' }}</td>
                             <td class="totals-val">(<x-money :amount="$quotation->discount_amount" />)</td>
                         </tr>
                     @endif

@@ -24,7 +24,7 @@
                 @endforeach
             </x-form.select>
 
-            <x-form.input name="amount" label="Nominal (Rp)" type="number" step="0.01" min="0" :value="$expense->amount" required />
+            <x-form.input name="amount" label="Nominal (Rp)" type="text" data-money-input inputmode="numeric" :value="(int) $expense->amount" required />
             <x-form.textarea name="description" label="Keterangan / Deskripsi" :value="$expense->description" rows="2" />
             
             <x-form.input name="receipt" label="Unggah Bukti Nota/Kuitansi Baru (Opsional)" type="file" />

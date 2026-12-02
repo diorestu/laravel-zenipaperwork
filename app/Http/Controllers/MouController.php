@@ -89,8 +89,47 @@ class MouController extends Controller
         $this->authorize('view', $mou);
         $mou->load(['company', 'client', 'quotation', 'bankAccount', 'paymentSchedules', 'invoices']);
         $periods = $service->computePeriods($mou);
+        $clauses = $service->resolveClauses($mou);
 
-        return view('mous.show', compact('mou', 'periods'));
+        return view('mous.show', compact('mou', 'periods', 'clauses'));
+    }
+
+    public function editClauses(Mou $mou, MouService $service)
+    {
+        $this->authorize('update', $mou);
+        $mou->load(['company', 'client', 'quotation', 'bankAccount']);
+        $clauses = $service->resolveClauses($mou);
+
+        return view('mous.clauses', compact('mou', 'clauses'));
+    }
+
+    public function updateClauses(Request $request, Mou $mou, MouService $service)
+    {
+        $this->authorize('update', $mou);
+
+        $data = $request->validate([
+            'clauses' => ['required', 'array', 'min:1'],
+            'clauses.*.title' => ['required', 'string', 'max:255'],
+            'clauses.*.paragraphs' => ['nullable', 'array'],
+            'clauses.*.paragraphs.*.text' => ['nullable', 'string'],
+            'clauses.*.paragraphs.*.sub_items' => ['nullable', 'array'],
+            'clauses.*.paragraphs.*.sub_items.*' => ['nullable', 'string'],
+        ]);
+
+        $normalized = $service->normalizeClauses($data['clauses']);
+        $mou->update(['clauses' => $normalized]);
+
+        ActivityNotifier::record($request->user(), 'Pasal MoU diperbarui', 'Pasal dan ayat pada MoU '.$mou->number.' telah diperbarui.');
+
+        return redirect()->route('mous.show', $mou)->with('success', 'Pasal dan ayat MoU berhasil diperbarui.');
+    }
+
+    public function resetClauses(Mou $mou)
+    {
+        $this->authorize('update', $mou);
+        $mou->update(['clauses' => null]);
+
+        return redirect()->route('mous.clauses.edit', $mou)->with('success', 'Pasal dan ayat MoU dikembalikan ke template default.');
     }
 
     public function edit(Mou $mou)
@@ -155,14 +194,14 @@ class MouController extends Controller
         return redirect()->route('mous.show', $mou)->with('success', 'Invoice '.$invoice->number.' berhasil diterbitkan untuk periode '.$data['period_number'].'.');
     }
 
-    public function pdf(Mou $mou)
+    public function pdf(Mou $mou, MouService $service)
     {
         $this->authorize('view', $mou);
         $filename = str_replace(['/', '\\'], '-', $mou->number).'.pdf';
+        $mou->load(['company', 'client', 'quotation', 'bankAccount']);
+        $clauses = $service->resolveClauses($mou);
 
-        return Pdf::loadView('pdf.mou', [
-            'mou' => $mou->load(['company', 'client', 'quotation', 'bankAccount']),
-        ])->download($filename);
+        return Pdf::loadView('pdf.mou', compact('mou', 'clauses'))->download($filename);
     }
 
     public function destroy(Mou $mou)

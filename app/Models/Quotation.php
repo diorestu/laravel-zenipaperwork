@@ -15,7 +15,7 @@ class Quotation extends Model
     use HasFactory;
     use SoftDeletes;
 
-    protected $fillable = ['company_id', 'client_id', 'number', 'issue_date', 'valid_until', 'status', 'subtotal', 'tax_rate', 'tax_total', 'custom_taxes', 'discount_type', 'discount_rate', 'discount_amount', 'total', 'notes'];
+    protected $fillable = ['company_id', 'client_id', 'number', 'issue_date', 'valid_until', 'status', 'language', 'subtotal', 'tax_rate', 'tax_total', 'custom_taxes', 'discount_type', 'discount_rate', 'discount_amount', 'total', 'notes'];
 
     protected function casts(): array
     {

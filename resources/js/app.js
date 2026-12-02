@@ -158,18 +158,75 @@ document.addEventListener('DOMContentLoaded', () => {
         window.dispatchEvent(new CustomEvent('open-modal', { detail: modalName }));
     });
 
+    function normalizeSqlDecimal(value) {
+        const str = String(value ?? '').trim();
+        if (/^\d+\.\d{1,2}$/.test(str)) {
+            return String(Math.round(parseFloat(str)));
+        }
+        return str;
+    }
+
     function formatMoneyInputValue(el) {
         if (!el) return;
-        const raw = String(el.value).replace(/[^0-9]/g, '');
-        el.value = raw ? new Intl.NumberFormat('id-ID').format(parseInt(raw, 10)) : '';
+        const normalized = normalizeSqlDecimal(el.value);
+        const raw = normalized.replace(/[^0-9]/g, '');
+        if (raw === '') {
+            el.value = '';
+            return;
+        }
+        const num = parseInt(raw, 10);
+        el.value = new Intl.NumberFormat('id-ID').format(num);
+    }
+
+    function formatNumericInputValue(el) {
+        if (!el) return;
+        const allowDecimal = el.dataset.decimal === 'true';
+        if (allowDecimal) {
+            let val = String(el.value ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+            const firstDot = val.indexOf('.');
+            if (firstDot !== -1) {
+                val = val.slice(0, firstDot + 1) + val.slice(firstDot + 1).replace(/\./g, '');
+            }
+            el.value = val;
+        } else {
+            el.value = String(el.value ?? '').replace(/[^0-9]/g, '');
+        }
+    }
+
+    function clampNumericInputValue(el) {
+        if (!el || el.value === '') return;
+        const allowDecimal = el.dataset.decimal === 'true';
+        let num = allowDecimal ? parseFloat(el.value) : parseInt(el.value, 10);
+        if (Number.isNaN(num)) {
+            el.value = '';
+            return;
+        }
+        if (el.dataset.min !== undefined && el.dataset.min !== '') {
+            const min = parseFloat(el.dataset.min);
+            if (num < min) num = min;
+        }
+        if (el.dataset.max !== undefined && el.dataset.max !== '') {
+            const max = parseFloat(el.dataset.max);
+            if (num > max) num = max;
+        }
+        el.value = String(num);
     }
 
     document.addEventListener('input', (e) => {
         if (e.target.matches('[data-money-input]')) {
             e.target.setCustomValidity('');
             formatMoneyInputValue(e.target);
+        } else if (e.target.matches('[data-numeric-input]')) {
+            e.target.setCustomValidity('');
+            formatNumericInputValue(e.target);
         }
     });
+
+    document.addEventListener('blur', (e) => {
+        if (e.target.matches('[data-numeric-input]')) {
+            clampNumericInputValue(e.target);
+        }
+    }, true);
 
     document.addEventListener('submit', (e) => {
         const moneyInputs = e.target.querySelectorAll('[data-money-input]');
@@ -177,8 +234,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         moneyInputs.forEach(input => {
             const raw = input.value.replace(/[^0-9]/g, '');
-            if (input.hasAttribute('required') && (!raw || parseInt(raw, 10) <= 0)) {
-                input.setCustomValidity('Harga harus diisi dan lebih besar dari Rp 0.');
+            const allowZero = input.dataset.allowZero === 'true';
+            if (input.hasAttribute('required') && (!raw || (!allowZero && parseInt(raw, 10) <= 0))) {
+                input.setCustomValidity(allowZero ? 'Nominal harus diisi.' : 'Harga harus diisi dan lebih besar dari Rp 0.');
                 input.reportValidity();
                 hasError = true;
             } else {
@@ -187,12 +245,18 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
+        e.target.querySelectorAll('[data-numeric-input]').forEach(input => {
+            formatNumericInputValue(input);
+            clampNumericInputValue(input);
+        });
+
         if (hasError) {
             e.preventDefault();
         }
     });
 
     document.querySelectorAll('[data-money-input]').forEach(formatMoneyInputValue);
+    document.querySelectorAll('[data-numeric-input]').forEach(formatNumericInputValue);
 
     // Map imports
     if (document.querySelector('#mapOne')) {

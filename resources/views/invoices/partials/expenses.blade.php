@@ -53,7 +53,7 @@
             @csrf
             <x-form.input name="description" label="Deskripsi" />
             <x-form.input name="category" label="Kategori (opsional)" />
-            <x-form.input name="amount" label="Jumlah" type="number" step="0.01" />
+            <x-form.input name="amount" label="Jumlah (Rp)" type="text" data-money-input inputmode="numeric" placeholder="100.000" required />
             <x-form.input name="expense_date" label="Tanggal" type="date" :value="now()->toDateString()" />
             <x-form.input name="notes" label="Catatan" />
             <div class="flex justify-end gap-2">

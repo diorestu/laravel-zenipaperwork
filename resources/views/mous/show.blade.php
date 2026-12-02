@@ -4,6 +4,8 @@
 @php
     use App\Support\IndonesianFormatter;
 
+    $isEn = ($mou->language ?? 'id') === 'en';
+    $lang = $mou->language ?? 'id';
     $bankName = $mou->bankAccount?->bank_name ?: ($mou->company?->bank_name ?: '-');
     $bankAccountName = $mou->bankAccount?->account_name ?: ($mou->company?->bank_account_name ?: $mou->first_party_company);
     $bankAccountNumber = $mou->bankAccount?->account_number ?: ($mou->company?->bank_account_number ?: '-');
@@ -16,7 +18,8 @@
     <div class="flex flex-wrap items-center gap-2">
         <a href="{{ route('mous.index') }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">← Kembali</a>
         <a href="{{ route('mous.pdf', $mou) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">Unduh PDF MoU</a>
-        <a href="{{ route('mous.edit', $mou) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">Edit</a>
+        <a href="{{ route('mous.edit', $mou) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">Edit Data MoU</a>
+        <a href="{{ route('mous.clauses.edit', $mou) }}" class="rounded-md border border-brand-300 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">Edit Pasal &amp; Ayat</a>
 
         @if ($mou->status === 'draft')
             <form method="POST" action="{{ route('mous.status', $mou) }}">
@@ -72,13 +75,13 @@
                 <img src="{{ Storage::disk('public')->url($mou->company->pdf_header_path) }}" alt="Header Kop Surat" class="w-full max-h-28 object-contain rounded">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2">
                     <div>
-                        <h1 class="text-xl font-bold tracking-tight text-gray-900 dark:text-white font-serif">PERJANJIAN KERJASAMA</h1>
+                        <h1 class="text-xl font-bold tracking-tight text-gray-900 dark:text-white font-serif">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
                         <p class="text-xs font-medium text-brand-600 dark:text-brand-400">No: {{ $mou->number }}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-3 text-xs">
-                        <x-status-badge :status="$mou->status" />
-                        <span class="text-gray-500">Tanggal: <strong class="text-gray-700 dark:text-gray-300"><x-date-display :date="$mou->signing_date" /></strong></span>
-                        <span class="text-gray-500">Periode: <strong class="text-gray-700 dark:text-gray-300">{{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}</strong></span>
+                        <x-status-badge :status="$mou->status" :lang="$lang" />
+                        <span class="text-gray-500">{{ $isEn ? 'Date:' : 'Tanggal:' }} <strong class="text-gray-700 dark:text-gray-300"><x-date-display :date="$mou->signing_date" /></strong></span>
+                        <span class="text-gray-500">{{ $isEn ? 'Period:' : 'Periode:' }} <strong class="text-gray-700 dark:text-gray-300">{{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}</strong></span>
                     </div>
                 </div>
             </div>
@@ -106,20 +109,20 @@
 
             <div class="sm:text-right space-y-2">
                 <div class="space-y-0.5">
-                    <h1 class="text-xl font-bold tracking-tight text-gray-900 dark:text-white">PERJANJIAN KERJASAMA</h1>
+                    <h1 class="text-xl font-bold tracking-tight text-gray-900 dark:text-white">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
                     <p class="text-xs font-medium text-brand-600 dark:text-brand-400">{{ $mou->number }}</p>
                     <div class="inline-block mt-0.5">
-                        <x-status-badge :status="$mou->status" />
+                        <x-status-badge :status="$mou->status" :lang="$lang" />
                     </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs sm:flex sm:flex-col sm:items-end">
                     <div class="sm:flex sm:gap-2">
-                        <span class="text-gray-400 dark:text-gray-500">Tanggal:</span>
+                        <span class="text-gray-400 dark:text-gray-500">{{ $isEn ? 'Date:' : 'Tanggal:' }}</span>
                         <span class="font-medium text-gray-700 dark:text-gray-300"><x-date-display :date="$mou->signing_date" /></span>
                     </div>
                     <div class="sm:flex sm:gap-2">
-                        <span class="text-gray-400 dark:text-gray-500">Periode:</span>
+                        <span class="text-gray-400 dark:text-gray-500">{{ $isEn ? 'Period:' : 'Periode:' }}</span>
                         <span class="font-medium text-gray-700 dark:text-gray-300">{{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}</span>
                     </div>
                 </div>
@@ -130,84 +133,87 @@
         <div class="font-serif space-y-6">
         <div class="border-b border-gray-100 pb-4 dark:border-gray-800">
             <div class="grid gap-1 text-xs sm:max-w-lg">
-                <div class="grid grid-cols-[100px_1fr]"><span class="text-gray-500">Perihal</span><span class="font-semibold text-gray-900 dark:text-white">: {{ $mou->title }}</span></div>
-                <div class="grid grid-cols-[100px_1fr]"><span class="text-gray-500">Lampiran</span><span>: {{ $mou->attachment_ref ?: $mou->number }}</span></div>
+                <div class="grid grid-cols-[100px_1fr]"><span class="text-gray-500">{{ $isEn ? 'Subject' : 'Perihal' }}</span><span class="font-semibold text-gray-900 dark:text-white">: {{ $mou->title }}</span></div>
+                <div class="grid grid-cols-[100px_1fr]"><span class="text-gray-500">{{ $isEn ? 'Attachment' : 'Lampiran' }}</span><span>: {{ $mou->attachment_ref ?: $mou->number }}</span></div>
             </div>
         </div>
 
         <!-- Pembuka & Para Pihak -->
         <div class="space-y-4 leading-relaxed">
-            <p>
-                PERJANJIAN KERJASAMA (<strong>“PERJANJIAN”</strong>) ini dibuat di <strong>{{ $mou->signing_location ?: 'Indonesia' }}</strong> pada hari ini
-                <strong>{{ IndonesianFormatter::tanggalPerjanjian($mou->signing_date) }}</strong> oleh dan antara:
-            </p>
+            @if ($isEn)
+                <p>
+                    This COOPERATION AGREEMENT (the <strong>“AGREEMENT”</strong>) is made in <strong>{{ $mou->signing_location ?: 'Indonesia' }}</strong> on
+                    <strong>{{ IndonesianFormatter::englishAgreementDate($mou->signing_date) }}</strong> by and between:
+                </p>
+            @else
+                <p>
+                    PERJANJIAN KERJASAMA (<strong>“PERJANJIAN”</strong>) ini dibuat di <strong>{{ $mou->signing_location ?: 'Indonesia' }}</strong> pada hari ini
+                    <strong>{{ IndonesianFormatter::tanggalPerjanjian($mou->signing_date) }}</strong> oleh dan antara:
+                </p>
+            @endif
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-white/[0.02]">
-                    <p class="text-xs font-bold uppercase tracking-wider text-brand-600 mb-2">1. PIHAK PERTAMA</p>
+                    <p class="text-xs font-bold uppercase tracking-wider text-brand-600 mb-2">{{ $isEn ? '1. FIRST PARTY' : '1. PIHAK PERTAMA' }}</p>
                     <dl class="space-y-1 text-xs">
-                        <div class="flex justify-between gap-2"><dt class="text-gray-500">Nama</dt><dd class="font-semibold text-right">{{ $mou->first_party_name }}</dd></div>
-                        <div class="flex justify-between gap-2"><dt class="text-gray-500">Jabatan</dt><dd class="text-right">{{ $mou->first_party_position }}</dd></div>
-                        <div class="flex justify-between gap-2"><dt class="text-gray-500">Perusahaan</dt><dd class="font-semibold text-right">{{ $mou->first_party_company }}</dd></div>
+                        <div class="flex justify-between gap-2"><dt class="text-gray-500">{{ $isEn ? 'Name' : 'Nama' }}</dt><dd class="font-semibold text-right">{{ $mou->first_party_name }}</dd></div>
+                        <div class="flex justify-between gap-2"><dt class="text-gray-500">{{ $isEn ? 'Position' : 'Jabatan' }}</dt><dd class="text-right">{{ $mou->first_party_position }}</dd></div>
+                        <div class="flex justify-between gap-2"><dt class="text-gray-500">{{ $isEn ? 'Company' : 'Perusahaan' }}</dt><dd class="font-semibold text-right">{{ $mou->first_party_company }}</dd></div>
                         <div class="flex justify-between gap-2"><dt class="text-gray-500">NIB</dt><dd class="text-right">{{ $mou->first_party_nib ?: '-' }}</dd></div>
-                        <div class="pt-1 border-t border-gray-200 dark:border-gray-700"><dt class="text-gray-500">Alamat</dt><dd class="mt-0.5">{{ $mou->first_party_address ?: '-' }}</dd></div>
+                        <div class="pt-1 border-t border-gray-200 dark:border-gray-700"><dt class="text-gray-500">{{ $isEn ? 'Address' : 'Alamat' }}</dt><dd class="mt-0.5">{{ $mou->first_party_address ?: '-' }}</dd></div>
                     </dl>
                 </div>
 
                 <div class="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-white/[0.02]">
-                    <p class="text-xs font-bold uppercase tracking-wider text-brand-600 mb-2">2. PIHAK KEDUA</p>
+                    <p class="text-xs font-bold uppercase tracking-wider text-brand-600 mb-2">{{ $isEn ? '2. SECOND PARTY' : '2. PIHAK KEDUA' }}</p>
                     <dl class="space-y-1 text-xs">
-                        <div class="flex justify-between gap-2"><dt class="text-gray-500">Nama</dt><dd class="font-semibold text-right">{{ $mou->second_party_name }}</dd></div>
-                        <div class="flex justify-between gap-2"><dt class="text-gray-500">Jabatan</dt><dd class="text-right">{{ $mou->second_party_position }}</dd></div>
-                        <div class="flex justify-between gap-2"><dt class="text-gray-500">Perusahaan</dt><dd class="font-semibold text-right">{{ $mou->second_party_company }}</dd></div>
+                        <div class="flex justify-between gap-2"><dt class="text-gray-500">{{ $isEn ? 'Name' : 'Nama' }}</dt><dd class="font-semibold text-right">{{ $mou->second_party_name }}</dd></div>
+                        <div class="flex justify-between gap-2"><dt class="text-gray-500">{{ $isEn ? 'Position' : 'Jabatan' }}</dt><dd class="text-right">{{ $mou->second_party_position }}</dd></div>
+                        <div class="flex justify-between gap-2"><dt class="text-gray-500">{{ $isEn ? 'Company' : 'Perusahaan' }}</dt><dd class="font-semibold text-right">{{ $mou->second_party_company }}</dd></div>
                         <div class="flex justify-between gap-2"><dt class="text-gray-500">NIB</dt><dd class="text-right">{{ $mou->second_party_nib ?: '-' }}</dd></div>
-                        <div class="pt-1 border-t border-gray-200 dark:border-gray-700"><dt class="text-gray-500">Alamat</dt><dd class="mt-0.5">{{ $mou->second_party_address ?: '-' }}</dd></div>
+                        <div class="pt-1 border-t border-gray-200 dark:border-gray-700"><dt class="text-gray-500">{{ $isEn ? 'Address' : 'Alamat' }}</dt><dd class="mt-0.5">{{ $mou->second_party_address ?: '-' }}</dd></div>
                     </dl>
                 </div>
             </div>
         </div>
 
-        <!-- Ringkasan Pasal Utama -->
-        <div class="space-y-4 border-t border-gray-200 pt-5 dark:border-gray-800">
-            <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-900 dark:text-white">PASAL 1 — MAKSUD DAN TUJUAN</h3>
-                <p class="mt-1 text-xs leading-relaxed">
-                    PIHAK PERTAMA memberikan layanan <strong>{{ $mou->title }}</strong> kepada PIHAK KEDUA dengan total nilai kontrak sebesar
-                    <strong>Rp {{ number_format((float) $mou->contract_value, 0, ',', '.') }}</strong>
-                    (<em>{{ IndonesianFormatter::terbilangRupiah($mou->contract_value) }}</em>)
-                    dengan skema penagihan <strong>{{ $mou->billingCycleLabel() }}</strong> sebesar
-                    <strong>Rp {{ number_format((float) $mou->billing_amount, 0, ',', '.') }}</strong> per {{ strtolower($mou->billingCycleUnitLabel()) }}.
-                </p>
+        <!-- Daftar Pasal & Ayat -->
+        <div class="space-y-5 border-t border-gray-200 pt-5 dark:border-gray-800">
+            <div class="flex items-center justify-between">
+                <span class="text-[11px] font-sans font-semibold uppercase tracking-wider text-gray-400">
+                    {{ $isEn ? 'Agreement Articles & Clauses' : 'Isi Pasal & Ayat Perjanjian' }}
+                    @if (!empty($mou->clauses))
+                        <span class="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[10px] text-brand-700">Custom</span>
+                    @endif
+                </span>
+                <a href="{{ route('mous.clauses.edit', $mou) }}" class="font-sans text-xs font-semibold text-brand-600 hover:underline">
+                    {{ $isEn ? 'Edit Articles & Clauses →' : 'Edit Pasal & Ayat →' }}
+                </a>
             </div>
 
-            <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-900 dark:text-white">PASAL 2 — RUANG LINGKUP</h3>
-                <p class="mt-1 text-xs">Periode pelaksanaan: <strong>{{ IndonesianFormatter::tanggalPanjang($mou->start_date) }} – {{ IndonesianFormatter::tanggalPanjang($mou->end_date) }}</strong></p>
-                <ol class="mt-2 list-[lower-alpha] pl-5 text-xs space-y-1">
-                    @foreach ($mou->scope_items ?? [] as $item)
-                        <li>{{ $item }}</li>
-                    @endforeach
-                </ol>
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div class="rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-800">
-                    <h4 class="font-bold uppercase text-gray-900 dark:text-white mb-1">PASAL 4 — JANGKA WAKTU</h4>
-                    <p>Efektif: {{ $mou->start_date->format('d M Y') }} s/d {{ $mou->end_date->format('d M Y') }}</p>
-                    <p class="text-gray-500 mt-1">Hari kerja: {{ $mou->work_days_per_month }} hari/bulan • Pemberitahuan perpanjangan: {{ $mou->renewal_notice_days }} hari kalender.</p>
+            @foreach ($clauses as $clause)
+                <div class="space-y-1.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-gray-900 dark:text-white">
+                        {{ $isEn ? 'ARTICLE' : 'PASAL' }} {{ $clause['number'] ?? $loop->iteration }} — {{ $clause['title'] }}
+                    </h3>
+                    <ol class="list-decimal pl-5 text-xs space-y-1.5 leading-relaxed">
+                        @foreach ($clause['paragraphs'] ?? [] as $paragraph)
+                            <li>
+                                @if (!empty($paragraph['text']))
+                                    <span>{{ $paragraph['text'] }}</span>
+                                @endif
+                                @if (!empty($paragraph['sub_items']))
+                                    <ol class="mt-1 list-[lower-alpha] pl-5 space-y-1">
+                                        @foreach ($paragraph['sub_items'] as $sub)
+                                            <li>{{ $sub }}</li>
+                                        @endforeach
+                                    </ol>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ol>
                 </div>
-
-                <div class="rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-800">
-                    <h4 class="font-bold uppercase text-gray-900 dark:text-white mb-1">PASAL 5 — PEMBAYARAN</h4>
-                    <p><strong>{{ $bankName }}</strong> — {{ $bankAccountNumber }}</p>
-                    <p>a/n {{ $bankAccountName }}</p>
-                    <p class="text-gray-500 mt-1">PIC: {{ $picName }} ({{ $picPhone }}{{ $picPhone && $picEmail ? ' / ' : '' }}{{ $picEmail }})</p>
-                </div>
-            </div>
-
-            <div class="rounded-lg border border-gray-200 bg-gray-50/60 p-3 text-xs text-gray-600 dark:border-gray-800 dark:bg-white/[0.02] dark:text-gray-400">
-                <strong class="text-gray-900 dark:text-white">Pasal 6 – Pasal 15:</strong> Perpajakan, Kerahasiaan Informasi (NDA), Keadaan Kahar (<em>Force Majeure</em>), Wanprestasi & Pinalti Jangka Waktu Kontrak, Larangan Pembajakan Tenaga Kerja ({{ $mou->non_solicitation_years }} tahun, denda Rp {{ number_format((float) $mou->non_solicitation_penalty, 0, ',', '.') }}), Pengakhiran Perjanjian, Hukum yang Berlaku, Addendum, Penyelesaian Sengketa (BANI), dan Penutup tercantum lengkap dalam dokumen PDF resmi.
-            </div>
+            @endforeach
         </div>
         </div>
 

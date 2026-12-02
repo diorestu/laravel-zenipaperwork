@@ -85,7 +85,7 @@
                 <option value="Lain-lain">Lain-lain</option>
             </x-form.select>
 
-            <x-form.input name="amount" label="Nominal (Rp)" type="number" step="0.01" min="0" placeholder="Contoh: 250000" required />
+            <x-form.input name="amount" label="Nominal (Rp)" type="text" data-money-input inputmode="numeric" placeholder="250.000" required />
             
             <x-form.select name="invoice_id" label="Hubungkan ke Invoice (Opsional)">
                 <option value="">— Tidak Terhubung ke Invoice Spesifik —</option>

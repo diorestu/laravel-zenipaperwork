@@ -1,11 +1,14 @@
-@props(['items', 'isQuotation' => false])
+@props(['items', 'isQuotation' => false, 'lang' => 'id'])
+@php
+    $isEn = $lang === 'en';
+@endphp
 <table class="w-full text-left text-sm">
     <thead class="border-b border-gray-200 text-xs uppercase text-gray-500 dark:border-gray-800 dark:text-gray-400">
         <tr>
-            <th class="py-2">Item</th>
-            <th class="py-2 text-right w-16">Qty</th>
-            <th class="py-2 text-right w-28">Harga</th>
-            <th class="py-2 text-right w-32">Total</th>
+            <th class="py-2">{{ $isEn ? 'Item' : 'Item' }}</th>
+            <th class="py-2 text-right w-16">{{ $isEn ? 'Qty' : 'Qty' }}</th>
+            <th class="py-2 text-right w-28">{{ $isEn ? 'Price' : 'Harga' }}</th>
+            <th class="py-2 text-right w-32">{{ $isEn ? 'Total' : 'Total' }}</th>
         </tr>
     </thead>
     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">

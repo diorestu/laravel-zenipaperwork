@@ -493,3 +493,257 @@ it('allows deleting single and bulk MoUs and enforces company isolation', functi
     expect(Mou::find($mou2->id))->toBeNull();
     expect(Mou::withTrashed()->find($mou2->id))->not->toBeNull();
 });
+
+it('supports English language option for quotation, invoice, and MoU including PDFs', function () {
+    $user = mouTestUser();
+    $client = Client::factory()->for($user->company)->create(['company_name' => 'Global Tech Ltd']);
+
+    // 1. Create English Quotation
+    $this->actingAs($user)->post(route('quotations.store'), [
+        'client_id' => $client->id,
+        'number' => 'QUO-EN-001',
+        'issue_date' => '2026-12-01',
+        'valid_until' => '2026-12-15',
+        'status' => 'sent',
+        'language' => 'en',
+        'items' => [
+            ['description' => 'Tax Advisory Service', 'quantity' => 1, 'unit_price' => 10000000],
+        ],
+    ])->assertRedirect();
+
+    $quotation = Quotation::where('number', 'QUO-EN-001')->firstOrFail();
+    expect($quotation->language)->toBe('en');
+
+    $this->actingAs($user)->get(route('quotations.show', $quotation))
+        ->assertOk()
+        ->assertSee('QUOTATION')
+        ->assertSee('Prepared For')
+        ->assertSee('Valid Until:');
+
+    $this->actingAs($user)->get(route('quotations.pdf', $quotation))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+
+    // 2. Create English Invoice directly
+    $this->actingAs($user)->post(route('invoices.store'), [
+        'client_id' => $client->id,
+        'number' => 'INV-EN-001',
+        'issue_date' => '2026-12-01',
+        'due_date' => '2026-12-10',
+        'status' => 'sent',
+        'language' => 'en',
+        'items' => [
+            ['description' => 'Consulting Fee', 'quantity' => 1, 'unit_price' => 5000000],
+        ],
+    ])->assertRedirect();
+
+    $invoice = Invoice::where('number', 'INV-EN-001')->firstOrFail();
+    expect($invoice->language)->toBe('en');
+
+    $this->actingAs($user)->get(route('invoices.show', $invoice))
+        ->assertOk()
+        ->assertSee('Billed To')
+        ->assertSee('Due Date:')
+        ->assertSee('Price')
+        ->assertSee('Sent');
+
+    $this->get(route('public.invoices.show', $invoice->public_token))
+        ->assertOk()
+        ->assertSee('Unpaid Invoice')
+        ->assertSee('Pay Now');
+
+    $this->actingAs($user)->get(route('invoices.pdf', $invoice))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+
+    // 3. Create English MoU from English Quotation & approve -> generated invoice inherits 'en'
+    $this->actingAs($user)->post(route('mous.store'), [
+        'quotation_id' => $quotation->id,
+        'client_id' => $client->id,
+        'number' => 'MOU-EN-001',
+        'title' => 'Financial & Tax Consulting Cooperation',
+        'signing_location' => 'Jakarta',
+        'signing_date' => '2026-12-01',
+        'language' => 'en',
+        'first_party_name' => 'Adi Putra',
+        'first_party_position' => 'Managing Director',
+        'first_party_company' => $user->company->name,
+        'second_party_name' => $client->name,
+        'second_party_position' => 'Director',
+        'second_party_company' => 'Global Tech Ltd',
+        'contract_value' => 10000000,
+        'billing_cycle' => 'one_time',
+        'start_date' => '2026-12-01',
+        'end_date' => '2026-12-31',
+        'payment_schedules' => [
+            ['label' => 'Full Payment', 'issue_date' => '2026-12-01', 'due_date' => '2026-12-15', 'amount' => 10000000],
+        ],
+        'status' => 'approved',
+    ])->assertRedirect();
+
+    $mou = Mou::where('number', 'MOU-EN-001')->firstOrFail();
+    expect($mou->language)->toBe('en');
+
+    $this->actingAs($user)->get(route('mous.show', $mou))
+        ->assertOk()
+        ->assertSee('COOPERATION AGREEMENT')
+        ->assertSee('FIRST PARTY')
+        ->assertSee('ARTICLE 1');
+
+    $this->actingAs($user)->get(route('mous.pdf', $mou))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+
+    $mouInvoice = Invoice::where('mou_id', $mou->id)->firstOrFail();
+    expect($mouInvoice->language)->toBe('en');
+    expect($mouInvoice->notes)->toContain('Cooperation Agreement (MoU)');
+
+    expect(IndonesianFormatter::englishRupiahWords(24000000))->toBe('Twenty-Four Million Rupiah');
+    expect(IndonesianFormatter::englishAgreementDate(Carbon::create(2026, 11, 24)))->toBe('Tuesday, November 24, 2026');
+});
+
+it('allows editing and resetting MoU clauses and paragraphs after MoU creation', function () {
+    $company = \App\Models\Company::factory()->create([
+        'name' => 'PT Clause Tech',
+        'email' => 'clause@tech.test',
+    ]);
+    $user = \App\Models\User::factory()->create([
+        'company_id' => $company->id,
+        'role' => 'owner',
+    ]);
+    $client = \App\Models\Client::factory()->for($company)->create([
+        'name' => 'PT Klien Pasal',
+        'email' => 'klien@pasal.test',
+    ]);
+
+    $otherCompany = \App\Models\Company::factory()->create([
+        'name' => 'PT Lainnya',
+        'email' => 'lain@tech.test',
+    ]);
+    $otherUser = \App\Models\User::factory()->create([
+        'company_id' => $otherCompany->id,
+        'role' => 'owner',
+    ]);
+
+    $mou = \App\Models\Mou::create([
+        'company_id' => $company->id,
+        'client_id' => $client->id,
+        'number' => 'MOU/2026/CLAUSE-01',
+        'title' => 'Perjanjian Kerja Sama Aplikasi Web',
+        'signing_location' => 'Jakarta',
+        'signing_date' => '2026-12-01',
+        'first_party_name' => 'Budi Santoso',
+        'first_party_company' => 'PT Clause Tech',
+        'second_party_name' => 'Andi Wijaya',
+        'second_party_company' => 'PT Klien Pasal',
+        'start_date' => '2026-12-01',
+        'end_date' => '2027-02-28',
+        'contract_value' => 15000000,
+        'billing_amount' => 5000000,
+        'billing_cycle' => 'monthly',
+        'status' => 'draft',
+        'language' => 'id',
+        'scope_items' => ['Pengembangan Aplikasi Web'],
+    ]);
+
+    expect($mou->clauses)->toBeNull();
+
+    $this->actingAs($user)
+        ->get(route('mous.show', $mou))
+        ->assertOk()
+        ->assertSee('Edit Pasal & Ayat')
+        ->assertSee('MAKSUD DAN TUJUAN');
+
+    $this->actingAs($user)
+        ->get(route('mous.clauses.edit', $mou))
+        ->assertOk()
+        ->assertSee('MAKSUD DAN TUJUAN');
+
+    $customClauses = [
+        [
+            'title' => 'RUANG LINGKUP KHUSUS',
+            'paragraphs' => [
+                [
+                    'text' => 'Para Pihak menyepakati klausul kustom pasca-pembuatan MoU.',
+                    'sub_items' => [
+                        'Sub poin pertama hasil suntingan.',
+                        'Sub poin kedua hasil suntingan.',
+                    ],
+                ],
+            ],
+        ],
+    ];
+
+    $this->actingAs($user)
+        ->put(route('mous.clauses.update', $mou), [
+            'clauses' => $customClauses,
+        ])
+        ->assertRedirect(route('mous.show', $mou));
+
+    $mou->refresh();
+    expect($mou->clauses)->toHaveCount(1)
+        ->and($mou->clauses[0]['number'])->toBe(1)
+        ->and($mou->clauses[0]['title'])->toBe('RUANG LINGKUP KHUSUS')
+        ->and($mou->clauses[0]['paragraphs'])->toBe($customClauses[0]['paragraphs']);
+
+    $this->actingAs($user)
+        ->get(route('mous.show', $mou))
+        ->assertOk()
+        ->assertSee('RUANG LINGKUP KHUSUS')
+        ->assertSee('Para Pihak menyepakati klausul kustom pasca-pembuatan MoU.')
+        ->assertSee('Sub poin pertama hasil suntingan.');
+
+    $pdfResponse = $this->actingAs($user)->get(route('mous.pdf', $mou));
+    $pdfResponse->assertOk();
+    expect($pdfResponse->headers->get('content-type'))->toContain('application/pdf');
+
+    // Cross-company authorization check
+    $this->actingAs($otherUser)
+        ->get(route('mous.clauses.edit', $mou))
+        ->assertForbidden();
+    $this->actingAs($otherUser)
+        ->put(route('mous.clauses.update', $mou), ['clauses' => $customClauses])
+        ->assertForbidden();
+    $this->actingAs($otherUser)
+        ->post(route('mous.clauses.reset', $mou))
+        ->assertForbidden();
+
+    // Reset back to default clauses
+    $this->actingAs($user)
+        ->post(route('mous.clauses.reset', $mou))
+        ->assertRedirect(route('mous.clauses.edit', $mou));
+
+    $mou->refresh();
+    expect($mou->clauses)->toBeNull();
+
+    $this->actingAs($user)
+        ->get(route('mous.show', $mou))
+        ->assertOk()
+        ->assertSee('MAKSUD DAN TUJUAN');
+
+    $html = view('pdf.mou', [
+        'mou' => $mou->fresh(['company', 'client', 'quotation', 'bankAccount']),
+    ])->render();
+
+    expect($html)
+        ->toContain('page-break-before: always;')
+        ->toContain('page-break-inside: avoid;')
+        ->toContain('<div class="closing-page closing-page-compact">');
+
+    $closingWrapperPos = strpos($html, '<div class="closing-page closing-page-compact">');
+    $pasal15Pos = strpos($html, 'PASAL 15<br>PENUTUP');
+    $pasal14Pos = strpos($html, 'PASAL 14<br>PENYELESAIAN SENGKETA');
+    $signaturePos = strpos($html, '<div class="signature-block">');
+
+    expect($closingWrapperPos)->not->toBeFalse()
+        ->and($pasal14Pos)->not->toBeFalse()
+        ->and($pasal15Pos)->not->toBeFalse()
+        ->and($signaturePos)->not->toBeFalse()
+        ->and($closingWrapperPos)->toBeGreaterThan($pasal14Pos)
+        ->and($closingWrapperPos)->toBeLessThan($pasal15Pos)
+        ->and($signaturePos)->toBeGreaterThan($pasal15Pos);
+
+    $defaultPdfResponse = $this->actingAs($user)->get(route('mous.pdf', $mou));
+    $defaultPdfResponse->assertOk();
+    expect($defaultPdfResponse->headers->get('content-type'))->toContain('application/pdf');
+});

@@ -87,6 +87,7 @@ class StoreMouRequest extends FormRequest
             'non_solicitation_penalty' => ['nullable', 'numeric', 'min:0'],
 
             'status' => ['nullable', Rule::in(['draft', 'sent', 'approved', 'completed', 'cancelled'])],
+            'language' => ['nullable', Rule::in(['id', 'en'])],
             'notes' => ['nullable', 'string'],
         ];
     }

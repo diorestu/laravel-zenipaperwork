@@ -1,6 +1,7 @@
 @php
     use App\Support\IndonesianFormatter;
 
+    $isEn = ($mou->language ?? 'id') === 'en';
     $company = $mou->company;
     $bankName = $mou->bankAccount?->bank_name ?: ($company?->bank_name ?: '-');
     $bankAccountName = $mou->bankAccount?->account_name ?: ($company?->bank_account_name ?: $mou->first_party_company);
@@ -10,15 +11,49 @@
     $picEmail = $company?->pic_email ?: ($company?->email ?: '-');
 
     $contractAmountFormatted = 'Rp ' . number_format((float) $mou->contract_value, 0, ',', '.');
-    $contractTerbilang = IndonesianFormatter::terbilangRupiah($mou->contract_value);
+    $contractTerbilang = $isEn ? IndonesianFormatter::englishRupiahWords($mou->contract_value) : IndonesianFormatter::terbilangRupiah($mou->contract_value);
     $billingAmountFormatted = 'Rp ' . number_format((float) $mou->billing_amount, 0, ',', '.');
-    $billingTerbilang = IndonesianFormatter::terbilangRupiah($mou->billing_amount);
+    $billingTerbilang = $isEn ? IndonesianFormatter::englishRupiahWords($mou->billing_amount) : IndonesianFormatter::terbilangRupiah($mou->billing_amount);
     $penaltyFormatted = 'Rp ' . number_format((float) $mou->non_solicitation_penalty, 0, ',', '.') . ',-';
-    $penaltyTerbilang = IndonesianFormatter::terbilangRupiah($mou->non_solicitation_penalty);
+    $penaltyTerbilang = $isEn ? IndonesianFormatter::englishRupiahWords($mou->non_solicitation_penalty) : IndonesianFormatter::terbilangRupiah($mou->non_solicitation_penalty);
 
-    $periodRange = IndonesianFormatter::tanggalPanjang($mou->start_date) . ' – ' . IndonesianFormatter::tanggalPanjang($mou->end_date);
-    $cycleUnit = $mou->billingCycleUnitLabel();
-    $scopeItems = $mou->scope_items ?: ['Penyediaan Jasa sesuai Penawaran Terlampir'];
+    $periodRange = $isEn
+        ? IndonesianFormatter::englishLongDate($mou->start_date) . ' – ' . IndonesianFormatter::englishLongDate($mou->end_date)
+        : IndonesianFormatter::tanggalPanjang($mou->start_date) . ' – ' . IndonesianFormatter::tanggalPanjang($mou->end_date);
+    $cycleUnit = $isEn ? match ($mou->billing_cycle) {
+        'monthly' => 'Month',
+        'quarterly' => 'Quarter',
+        'yearly' => 'Year',
+        'one_time' => 'Contract',
+        'custom' => 'Installment',
+        default => 'Period',
+    } : $mou->billingCycleUnitLabel();
+    $scopeItems = $mou->scope_items ?: [$isEn ? 'Services as specified in the attached Quotation' : 'Penyediaan Jasa sesuai Penawaran Terlampir'];
+    $clauses = array_values($clauses ?? app(\App\Services\MouService::class)->resolveClauses($mou));
+
+    $closingClauseIndex = null;
+    if (count($clauses) > 1) {
+        foreach ($clauses as $idx => $c) {
+            $titleUpper = strtoupper(trim((string) ($c['title'] ?? '')));
+            if (in_array($titleUpper, ['PENUTUP', 'CLOSING'], true) || str_contains($titleUpper, 'PENUTUP') || str_contains($titleUpper, 'CLOSING')) {
+                $closingClauseIndex = $idx;
+            }
+        }
+        if ($closingClauseIndex === null) {
+            foreach ($clauses as $idx => $c) {
+                if ((int) ($c['number'] ?? ($idx + 1)) === 15) {
+                    $closingClauseIndex = $idx;
+                    break;
+                }
+            }
+        }
+        if ($closingClauseIndex === null) {
+            $closingClauseIndex = count($clauses) - 1;
+        }
+        if ($closingClauseIndex === 0) {
+            $closingClauseIndex = null;
+        }
+    }
 
     $customHeaderPath = ($company?->pdf_header_path && file_exists(storage_path('app/public/' . $company->pdf_header_path)))
         ? storage_path('app/public/' . $company->pdf_header_path)
@@ -30,7 +65,7 @@
     $pageMarginBottom = $customFooterPath ? '92px' : '60px';
 @endphp
 <!DOCTYPE html>
-<html lang="id">
+<html lang="{{ $isEn ? 'en' : 'id' }}">
 <head>
     <meta charset="utf-8">
     <title>MoU {{ $mou->number }}</title>
@@ -274,6 +309,14 @@
         .avoid-break {
             page-break-inside: avoid;
         }
+
+        .closing-page {
+            page-break-before: always;
+        }
+
+        .closing-page-compact {
+            page-break-inside: avoid;
+        }
     </style>
 </head>
 <body>
@@ -289,8 +332,8 @@
         @endif
         <table class="footer-table">
             <tr>
-                <td>Kategori Dokumen: <strong>RAHASIA</strong></td>
-                <td class="text-right">Halaman <span class="page-num"></span></td>
+                <td>{{ $isEn ? 'Document Classification:' : 'Kategori Dokumen:' }} <strong>{{ $isEn ? 'CONFIDENTIAL' : 'RAHASIA' }}</strong></td>
+                <td class="text-right">{{ $isEn ? 'Page' : 'Halaman' }} <span class="page-num"></span></td>
             </tr>
         </table>
     </footer>
@@ -302,7 +345,7 @@
 
         <div class="mou-content">
         <div class="doc-heading-centered">
-            <h1 class="doc-title">PERJANJIAN KERJASAMA</h1>
+            <h1 class="doc-title">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
             <div class="doc-number">No: {{ $mou->number }}</div>
         </div>
     @else
@@ -330,18 +373,18 @@
                 </td>
 
                 <td class="text-right" style="width: 280px;">
-                    <h1 class="doc-title">PERJANJIAN KERJASAMA</h1>
+                    <h1 class="doc-title">{{ $isEn ? 'COOPERATION AGREEMENT' : 'PERJANJIAN KERJASAMA' }}</h1>
                     <div class="doc-number">{{ $mou->number }}</div>
 
                     <table style="width: 100%; border-collapse: collapse;">
                         <tr>
-                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Tanggal:</td>
+                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">{{ $isEn ? 'Date:' : 'Tanggal:' }}</td>
                             <td class="text-right metadata-value" style="padding: 2px 0; width: 135px; font-size: 11px;">
                                 <x-date-display :date="$mou->signing_date" />
                             </td>
                         </tr>
                         <tr>
-                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">Periode:</td>
+                            <td class="text-right metadata-label" style="padding: 2px 0; font-size: 11px;">{{ $isEn ? 'Period:' : 'Periode:' }}</td>
                             <td class="text-right metadata-value" style="padding: 2px 0; font-size: 11px;">
                                 {{ $mou->start_date->format('d M Y') }} – {{ $mou->end_date->format('d M Y') }}
                             </td>
@@ -353,6 +396,74 @@
 
         <div class="mou-content">
     @endif
+    @if ($isEn)
+        <table class="meta-table">
+            <tr>
+                <td style="width: 85px;">Subject</td>
+                <td style="width: 14px;">:</td>
+                <td><strong>{{ $mou->title }}</strong></td>
+            </tr>
+            <tr>
+                <td>Attachment</td>
+                <td>:</td>
+                <td>{{ $mou->attachment_ref ?: $mou->number }}</td>
+            </tr>
+        </table>
+
+        <p class="justify">
+            This COOPERATION AGREEMENT (the <strong>“AGREEMENT”</strong>) is made in {{ $mou->signing_location ?: 'Tangerang' }} on
+            <strong>{{ IndonesianFormatter::englishAgreementDate($mou->signing_date) }}</strong> by and between:
+        </p>
+
+        <div class="avoid-break">
+            <p style="margin-bottom: 4px;"><strong>1.</strong></p>
+            <table class="party-table">
+                <tr><td style="width: 115px;">Name</td><td style="width: 14px;">:</td><td>{{ $mou->first_party_name }}</td></tr>
+                <tr><td>Position</td><td>:</td><td>{{ $mou->first_party_position }}</td></tr>
+                <tr><td>Company</td><td>:</td><td>{{ $mou->first_party_company }}</td></tr>
+                <tr><td>NIB</td><td>:</td><td>{{ $mou->first_party_nib ?: '-' }}</td></tr>
+                <tr><td>Address</td><td>:</td><td>{{ $mou->first_party_address ?: '-' }}</td></tr>
+            </table>
+            <p class="justify">
+                Acting for and on behalf of <strong>{{ $mou->first_party_company }}</strong>
+                @if ($mou->first_party_nib) with NIB {{ $mou->first_party_nib }} @endif
+                @if ($mou->first_party_address) domiciled at {{ $mou->first_party_address }}@endif.
+                Hereinafter referred to as <strong>“THE FIRST PARTY”</strong>.
+            </p>
+        </div>
+
+        <div class="avoid-break">
+            <p style="margin-bottom: 4px;"><strong>2.</strong></p>
+            <table class="party-table">
+                <tr><td style="width: 115px;">Name</td><td style="width: 14px;">:</td><td>{{ $mou->second_party_name }}</td></tr>
+                <tr><td>Position</td><td>:</td><td>{{ $mou->second_party_position }}</td></tr>
+                <tr><td>Company</td><td>:</td><td>{{ $mou->second_party_company }}</td></tr>
+                <tr><td>NIB</td><td>:</td><td>{{ $mou->second_party_nib ?: '-' }}</td></tr>
+                <tr><td>Address</td><td>:</td><td>{{ $mou->second_party_address ?: '-' }}</td></tr>
+            </table>
+            <p class="justify">
+                Acting for and on behalf of <strong>{{ $mou->second_party_company }}</strong>
+                @if ($mou->second_party_nib) with NIB {{ $mou->second_party_nib }} @endif
+                @if ($mou->second_party_address) domiciled at {{ $mou->second_party_address }}@endif.
+                Hereinafter referred to as <strong>“THE SECOND PARTY”</strong>.
+            </p>
+        </div>
+
+        <p class="justify">
+            Individually referred to as a <strong>PARTY</strong> and collectively referred to as the <strong>PARTIES</strong>.
+        </p>
+
+        <p class="justify">THE PARTIES hereby recite as follows:</p>
+        <ol class="numbered">
+            <li>Whereas THE FIRST PARTY is a company engaged in {{ $mou->first_party_business_field ?: 'Business, Financial & Tax Consulting' }};</li>
+            <li>Whereas THE SECOND PARTY is a company engaged in {{ $mou->second_party_business_field ?: 'General Trading & Services' }};</li>
+            <li>Whereas THE PARTIES agree to bind themselves and cooperate in managing this AGREEMENT in good faith.</li>
+        </ol>
+
+        <p class="justify">
+            Based on the foregoing, THE PARTIES hereby agree to enter into a business cooperation under the following terms and conditions:
+        </p>
+    @else
     <table class="meta-table">
         <tr>
             <td style="width: 85px;">Perihal</td>
@@ -419,176 +530,57 @@
     <p class="justify">
         Berdasarkan hal-hal tersebut diatas, PARA PIHAK telah sepakat untuk mengadakan suatu kerjasama usaha, dengan ketentuan-ketentuan dan syarat-syarat sebagai berikut:
     </p>
+    @endif
 
-    <!-- PASAL 1 -->
-    <div class="pasal-title">PASAL 1<br>MAKSUD DAN TUJUAN</div>
-    <ol class="numbered">
-        <li>
-            PIHAK PERTAMA telah melakukan penawaran harga untuk memberikan {{ $mou->title }} kepada PIHAK KEDUA sebesar
-            <strong>{{ $contractAmountFormatted }} ({{ $contractTerbilang }})</strong>@if($mou->billing_cycle !== 'one_time') dengan skema penagihan per {{ $cycleUnit }} sebesar <strong>{{ $billingAmountFormatted }} ({{ $billingTerbilang }})</strong>@endif.
-        </li>
-        <li>
-            PIHAK KEDUA menyetujui surat penawaran serta biaya yang ditawarkan dari PIHAK PERTAMA dengan Jasa yang dilampirkan pada PASAL 2 perihal “RUANG LINGKUP” dan Surat Perjanjian Kerjasama dengan nomor
-            @if($mou->quotation) penawaran <strong>{{ $mou->quotation->number }}</strong> dan nomor perjanjian @endif
-            <strong>{{ $mou->number }}</strong>.
-        </li>
-    </ol>
+    @foreach ($clauses as $clause)
+        @php
+            $isClosingClause = $closingClauseIndex !== null && $loop->index === $closingClauseIndex;
+            $keepClosingTogether = $isClosingClause && count($clause['paragraphs'] ?? []) <= 4;
+            $wrapsEndOfDoc = $isClosingClause && $loop->last;
+        @endphp
 
-    <!-- PASAL 2 -->
-    <div class="pasal-title">PASAL 2<br>RUANG LINGKUP</div>
-    <ol class="numbered">
-        <li>
-            Dalam pelaksanaan perjanjian ini, PIHAK PERTAMA melakukan {{ $mou->title }} kepada PIHAK KEDUA sebesar
-            <strong>{{ $contractAmountFormatted }} ({{ $contractTerbilang }})</strong> dimulai dari periode
-            <strong>{{ $periodRange }}</strong> dan PIHAK PERTAMA dengan ini sepakat melakukan pekerjaan sesuai dengan jasa yang terlampir pada
-            @if($mou->quotation) penawaran nomor <strong>{{ $mou->quotation->number }}</strong> @else perjanjian nomor <strong>{{ $mou->number }}</strong> @endif
-            dengan sebaik-baiknya terhadap pembayaran yang dilakukan.
-        </li>
-        <li>
-            Ruang lingkup jasa meliputi:
-            <ol class="alpha">
-                @foreach ($scopeItems as $scope)
-                    <li>{{ $scope }};</li>
-                @endforeach
-            </ol>
-        </li>
-        <li>
-            PIHAK PERTAMA dengan ini sepakat mengikatkan diri untuk melaksanakan segala aspek pekerjaan sebagaimana dimaksud pada ayat 2 yang berlaku setelah ditandatanganinya PERJANJIAN ini.
-        </li>
-    </ol>
+        @if ($isClosingClause)
+            <div class="closing-page {{ $keepClosingTogether ? 'closing-page-compact' : '' }}">
+        @endif
 
-    <!-- PASAL 3 -->
-    <div class="pasal-title">PASAL 3<br>HAK DAN KEWAJIBAN PARA PIHAK</div>
-    <ol class="numbered">
-        <li>
-            Hak dan Kewajiban PIHAK KEDUA:
-            <ol class="alpha">
-                <li>PIHAK KEDUA berhak menerima hasil pengerjaan {{ $mou->title }} secara berkala sesuai ketentuan PERJANJIAN ini;</li>
-                <li>PIHAK KEDUA berkewajiban membayar biaya jasa kepada PIHAK PERTAMA sebesar <strong>{{ $contractAmountFormatted }} ({{ $contractTerbilang }})</strong> ({{ $billingAmountFormatted }} per {{ $cycleUnit }}) secara tepat waktu dimulai dari <strong>{{ $periodRange }}</strong>;</li>
-                <li>PIHAK KEDUA berkewajiban memberikan data, dokumen, bukti transaksi, serta akses informasi yang akurat, valid, dan lengkap yang dibutuhkan oleh PIHAK PERTAMA guna mempermudah proses penginputan dan penyusunan pekerjaan;</li>
-                <li>PIHAK KEDUA menjamin keabsahan dan kebenaran seluruh dokumen yang diserahkan. Keterlambatan penyerahan dokumen oleh PIHAK KEDUA yang mengakibatkan keterlambatan penyusunan laporan sepenuhnya menjadi tanggung jawab PIHAK KEDUA.</li>
-            </ol>
-        </li>
-        <li>
-            Hak dan Kewajiban PIHAK PERTAMA:
-            <ol class="alpha">
-                <li>PIHAK PERTAMA menerima pembayaran jasa sebesar <strong>{{ $contractAmountFormatted }} ({{ $contractTerbilang }})</strong> dimulai dari <strong>{{ $periodRange }}</strong>, sebagaimana diatur dalam PERJANJIAN ini;</li>
-                <li>PIHAK PERTAMA wajib untuk melakukan pengerjaan sebagaimana penawaran yang diberikan dan dibutuhkan oleh PIHAK KEDUA;</li>
-                <li>PIHAK PERTAMA akan menghadiri pertemuan langsung atau diwakilkan melalui pertemuan virtual apabila ada salah satu PIHAK yang berhalangan hadir.</li>
-            </ol>
-        </li>
-    </ol>
+        <div class="pasal-title">
+            {{ $isEn ? 'ARTICLE' : 'PASAL' }} {{ $clause['number'] ?? $loop->iteration }}<br>{{ strtoupper($clause['title']) }}
+        </div>
+        <ol class="numbered">
+            @foreach ($clause['paragraphs'] ?? [] as $paragraph)
+                <li>
+                    @if (!empty($paragraph['text']))
+                        {{ $paragraph['text'] }}
+                    @endif
+                    @if (!empty($paragraph['sub_items']))
+                        <ol class="alpha">
+                            @foreach ($paragraph['sub_items'] as $sub)
+                                <li>{{ $sub }}</li>
+                            @endforeach
+                        </ol>
+                    @endif
+                </li>
+            @endforeach
+        </ol>
 
-    <!-- PASAL 4 -->
-    <div class="pasal-title">PASAL 4<br>JANGKA WAKTU</div>
-    <ol class="numbered">
-        <li>PERJANJIAN ini berlaku efektif mulai tanggal <strong>{{ IndonesianFormatter::tanggalPanjang($mou->start_date) }}</strong> sampai dengan tanggal <strong>{{ IndonesianFormatter::tanggalPanjang($mou->end_date) }}</strong>;</li>
-        <li>PARA PIHAK wajib menyelesaikan dan memenuhi seluruh hak dan kewajiban masing-masing selama {{ $mou->work_days_per_month }} ({{ strtolower(IndonesianFormatter::terbilang($mou->work_days_per_month)) }}) hari kerja pada setiap bulannya dalam periode PERJANJIAN ini.</li>
-        <li>Perpanjangan Jangka Waktu Perjanjian dapat dilakukan atas kesepakatan tertulis PARA PIHAK selambat-lambatnya {{ $mou->renewal_notice_days }} ({{ strtolower(IndonesianFormatter::terbilang($mou->renewal_notice_days)) }}) hari kalender sebelum Jangka Waktu Perjanjian berakhir.</li>
-    </ol>
-
-    <!-- PASAL 5 -->
-    <div class="pasal-title">PASAL 5<br>PEMBAYARAN</div>
-    <ol class="numbered">
-        <li>
-            Transaksi pembayaran atas Jasa wajib dilakukan oleh PIHAK KEDUA melalui transfer bank ke rekening resmi PIHAK PERTAMA sebagai berikut:
-            <table class="bank-table">
-                <tr><td style="width: 140px;"><strong>Nama Rekening</strong></td><td style="width: 14px;">:</td><td>{{ $bankAccountName }}</td></tr>
-                <tr><td><strong>Nomor Rekening</strong></td><td>:</td><td>{{ $bankAccountNumber }}</td></tr>
-                <tr><td><strong>Nama Bank</strong></td><td>:</td><td>{{ $bankName }}</td></tr>
-                <tr><td><strong>Nama PIC</strong></td><td>:</td><td>{{ $picName }}</td></tr>
-                <tr><td><strong>No Hp dan Email</strong></td><td>:</td><td>{{ $picPhone }} dan {{ $picEmail }}</td></tr>
-            </table>
-        </li>
-        <li>Pembayaran dinyatakan sah apabila dana telah efektif diterima di rekening bank PIHAK PERTAMA tersebut di atas.</li>
-    </ol>
-
-    <!-- PASAL 6 -->
-    <div class="pasal-title">PASAL 6<br>PERPAJAKAN</div>
-    <p class="justify">
-        Segala bentuk kewajiban perpajakan yang timbul dari pelaksanaan PERJANJIAN ini (termasuk namun tidak terbatas pada PPh dan PPN) akan dipotong, disetor, dan dilaporkan sesuai dengan ketentuan peraturan perundang-undangan perpajakan yang berlaku di Republik Indonesia.
-    </p>
-
-    <!-- PASAL 7 -->
-    <div class="pasal-title">PASAL 7<br>KERAHASIAAN INFORMASI (<em>CONFIDENTIALITY</em>)</div>
-    <ol class="numbered">
-        <li>PARA PIHAK berkewajiban untuk menjaga kerahasiaan seluruh data, dokumen, informasi keuangan, strategi bisnis, gagasan, serta data internal lainnya milik pihak lain yang diperoleh dalam rangka pelaksanaan PERJANJIAN ini.</li>
-        <li>Ketentuan kerahasiaan ini diatur lebih lanjut dan mengikat PARA PIHAK sesuai dengan Perjanjian Kerahasiaan (<em>Non-Disclosure Agreement / NDA</em>) yang disepakati dan ditandatangani oleh PARA PIHAK, serta tetap berlaku meskipun PERJANJIAN ini telah berakhir.</li>
-    </ol>
-
-    <!-- PASAL 8 -->
-    <div class="pasal-title">PASAL 8<br>KEADAAN KAHAR (<em>FORCE MAJEURE</em>)</div>
-    <ol class="numbered">
-        <li>Yang dimaksud dengan Keadaan Kahar (<em>Force Majeure</em>) adalah kejadian atau peristiwa di luar kekuasaan dan kemampuan wajar PARA PIHAK untuk mencegahnya, termasuk namun tidak terbatas pada bencana alam (gempa bumi, banjir, tanah longsor), kebakaran, perang, huru-hara, epidemi/pandemi, atau kebijakan resmi pemerintah di bidang moneter/hukum.</li>
-        <li>Apabila terjadi Keadaan Kahar yang mengakibatkan salah satu PIHAK tidak dapat melaksanakan kewajibannya berdasarkan PERJANJIAN ini, maka PIHAK tersebut dibebaskan dari tuntutan ganti rugi atau wanprestasi.</li>
-        <li>PIHAK yang mengalami Keadaan Kahar berkewajiban memberitahukan secara tertulis kepada PIHAK lainnya paling lambat 7 (tujuh) hari kalender sejak terjadinya peristiwa tersebut disertai bukti resmi dari pihak berwenang.</li>
-    </ol>
-
-    <!-- PASAL 9 -->
-    <div class="pasal-title">PASAL 9<br>WANPRESTASI DAN PINALTI JANGKA WAKTU KONTRAK</div>
-    <ol class="numbered">
-        <li>Dalam hal salah satu PIHAK melanggar atau gagal memenuhi kewajiban yang diatur dalam PERJANJIAN ini, maka PIHAK tersebut dinyatakan melakukan tindakan Wanprestasi.</li>
-        <li>Apabila PIHAK KEDUA memutus/mengakhiri PERJANJIAN secara sepihak sebelum berakhirnya Jangka Waktu Perjanjian sebagaimana dimaksud dalam Pasal 4, atau gagal memenuhi kewajiban jangka waktu kontrak yang telah disepakati, maka <strong>PIHAK KEDUA berkewajiban untuk membayarkan seluruh sisa nilai uang kontrak yang tersisa hingga berakhirnya masa perjanjian</strong> secara sekaligus dan seketika selambat-lambatnya 7 (tujuh) hari kerja sejak tanggal pemutusan/pengakhiran terjadi.</li>
-        <li>Pembayaran sisa nilai kontrak sebagaimana dimaksud pada ayat 2 Pasal ini bersifat mutlak sebagai pinalti dan ganti rugi atas pengalokasian sumber daya PIHAK PERTAMA, serta tidak dapat ditarik kembali oleh PIHAK KEDUA dengan alasan apapun.</li>
-    </ol>
-
-    <!-- PASAL 10 -->
-    <div class="pasal-title">PASAL 10<br>LARANGAN PEMBAJAKAN TENAGA KERJA DAN SABOTASE KLIEN (<em>NON-SOLICITATION</em>)</div>
-    <ol class="numbered">
-        <li>
-            Selama berlakunya PERJANJIAN ini hingga jangka waktu {{ $mou->non_solicitation_years }} ({{ strtolower(IndonesianFormatter::terbilang($mou->non_solicitation_years)) }}) tahun setelah PERJANJIAN ini berakhir, PIHAK KEDUA dilarang keras, baik secara langsung maupun tidak langsung, untuk:
-            <ol class="alpha">
-                <li>Merekrut, mempekerjakan, menawarkan kerjasama individual, atau memindahkan tenaga kerja/karyawan/sub kontraktor milik PIHAK PERTAMA menjadi bagian dari tim/perusahaan PIHAK KEDUA;</li>
-                <li>Melakukan kerja sama secara personal (langsung) dengan karyawan/tenaga ahli PIHAK PERTAMA tanpa melalui persetujuan tertulis resmi dari manajemen PIHAK PERTAMA (sabotase/<em>hijack</em> karyawan/konsultan).</li>
-            </ol>
-        </li>
-        <li>Apabila PIHAK KEDUA terbukti melanggar ketentuan ayat 1 Pasal ini dalam bentuk kerja sama apapun, maka PIHAK KEDUA secara hukum wajib membayar pinalti/denda sebesar <strong>{{ $penaltyFormatted }} ({{ strtolower($penaltyTerbilang) }})</strong> kepada PIHAK PERTAMA untuk setiap bentuk pelanggaran/setiap individu yang dibajak.</li>
-        <li>Pembayaran denda sebesar {{ $penaltyFormatted }} ({{ strtolower($penaltyTerbilang) }}) tersebut wajib diselesaikan secara tunai dan seketika paling lambat 14 (empat belas) hari kerja sejak PIHAK PERTAMA menerbitkan surat klaim/teguran, tanpa mengurangi hak PIHAK PERTAMA untuk menuntut ganti rugi tambahan secara perdata maupun pidana.</li>
-    </ol>
-
-    <!-- PASAL 11 -->
-    <div class="pasal-title">PASAL 11<br>PENGAKHIRAN PERJANJIAN</div>
-    <ol class="numbered">
-        <li>PERJANJIAN ini berakhir demi hukum apabila Jangka Waktu Perjanjian sebagaimana dimaksud dalam Pasal 4 telah habis dan seluruh kewajiban telah dipenuhi oleh PARA PIHAK.</li>
-        <li>Sehubungan dengan pengakhiran PERJANJIAN ini, PARA PIHAK secara tegas sepakat untuk mengesampingkan ketentuan Pasal 1266 dan Pasal 1267 Kitab Undang-Undang Hukum Perdata (KUHPerdata), sejauh mengenai diperlukannya putusan atau penetapan hakim/pengadilan untuk mengakhiri suatu perjanjian.</li>
-    </ol>
-
-    <!-- PASAL 12 -->
-    <div class="pasal-title">PASAL 12<br>HUKUM YANG BERLAKU</div>
-    <p class="justify">
-        PERJANJIAN ini dibuat, ditafsirkan, dan dilaksanakan berdasarkan hukum serta peraturan perundang-undangan yang berlaku di Republik Indonesia.
-    </p>
-
-    <!-- PASAL 13 -->
-    <div class="pasal-title">PASAL 13<br>ADDENDUM DAN AMANDEMEN</div>
-    <ol class="numbered">
-        <li>Hal-hal lain yang belum cukup diatur atau perubahan atas ketentuan dalam PERJANJIAN ini akan diatur kemudian berdasarkan musyawarah mufakat PARA PIHAK.</li>
-        <li>Perubahan tersebut wajib dituangkan secara tertulis dalam bentuk Addendum atau Amandemen yang ditandatangani oleh wakil sah PARA PIHAK dan menjadi satu kesatuan serta bagian yang tidak terpisahkan dari PERJANJIAN ini.</li>
-    </ol>
-
-    <!-- PASAL 14 -->
-    <div class="pasal-title">PASAL 14<br>PENYELESAIAN SENGKETA</div>
-    <ol class="numbered">
-        <li>Setiap perselisihan atau perbedaan pendapat yang timbul dari atau sehubungan dengan PERJANJIAN ini akan diselesaikan secara musyawarah untuk mufakat oleh PARA PIHAK.</li>
-        <li>Apabila perselisihan tidak dapat diselesaikan secara musyawarah dalam waktu 30 (tiga puluh) hari kalender, maka PARA PIHAK sepakat untuk menyelesaikan sengketa tersebut melalui Badan Arbitrase Nasional Indonesia (BANI) sesuai dengan peraturan dan prosedur arbitrase yang berlaku di BANI.</li>
-    </ol>
-
-    <!-- PASAL 15 & TANDA TANGAN -->
-    <div class="pasal-title">PASAL 15<br>PENUTUP</div>
-    <ol class="numbered">
-        <li>PERJANJIAN ini dibuat dalam 2 (dua) rangkap asli bermaterai cukup, masing-masing mempunyai kekuatan hukum yang sama dan mengikat setelah ditandatangani oleh PARA PIHAK.</li>
-        <li>PERJANJIAN ini berlaku efektif sejak tanggal penandatanganan sebagaimana disebutkan pada bagian awal PERJANJIAN ini.</li>
-    </ol>
+        @if ($isClosingClause && !$wrapsEndOfDoc)
+            </div>
+        @endif
+    @endforeach
 
     <p class="justify">
-        Demikian PERJANJIAN ini dibuat dan ditandatangani oleh PARA PIHAK secara sadar, tanpa ada paksaan dari pihak manapun.
+        @if ($isEn)
+            IN WITNESS WHEREOF, this AGREEMENT has been executed by THE PARTIES freely and without coercion from any party.
+        @else
+            Demikian PERJANJIAN ini dibuat dan ditandatangani oleh PARA PIHAK secara sadar, tanpa ada paksaan dari pihak manapun.
+        @endif
     </p>
 
     <div class="signature-block">
         <table class="signature-table">
             <tr>
-                <td><strong>PIHAK PERTAMA</strong></td>
-                <td><strong>PIHAK KEDUA</strong></td>
+                <td><strong>{{ $isEn ? 'THE FIRST PARTY' : 'PIHAK PERTAMA' }}</strong></td>
+                <td><strong>{{ $isEn ? 'THE SECOND PARTY' : 'PIHAK KEDUA' }}</strong></td>
             </tr>
             <tr>
                 <td class="signature-space"></td>
@@ -608,6 +600,10 @@
             </tr>
         </table>
     </div>
+
+    @if ($closingClauseIndex !== null && $closingClauseIndex === count($clauses) - 1)
+        </div>
+    @endif
     </div>
 </body>
 </html>

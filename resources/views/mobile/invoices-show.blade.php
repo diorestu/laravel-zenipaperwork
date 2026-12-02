@@ -271,7 +271,7 @@
                 <div class="flex-1 space-y-3 overflow-y-auto p-5 text-xs">
                     <div>
                         <label class="mb-1 block font-medium text-gray-700 dark:text-gray-300">Jumlah Pembayaran (Rp)</label>
-                        <input type="number" step="0.01" name="amount" value="{{ $invoice->balance_due }}" required class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
+                        <input type="text" inputmode="numeric" data-money-input name="amount" value="{{ (int) round((float) $invoice->balance_due) }}" required class="h-11 w-full rounded-lg border border-gray-200 bg-transparent px-3 text-right text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-white">
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
